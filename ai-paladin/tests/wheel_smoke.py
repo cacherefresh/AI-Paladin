@@ -92,6 +92,7 @@ def main() -> int:
     need = ["ai_paladin/_shipped/" + "/".join(rel)
             for rel in config_layers.SHIPPED_FILES.values()]
     need += ["ai_paladin/_shipped/ui/demo/index.html",
+             "ai_paladin/_shipped/ui/demo/setup.html",
              "ai_paladin/_shipped/hooks/pre_tool_use.py"]
     absent = [n for n in need if n not in names]
     assert not absent, "shipped defaults missing from the wheel: %s" % absent

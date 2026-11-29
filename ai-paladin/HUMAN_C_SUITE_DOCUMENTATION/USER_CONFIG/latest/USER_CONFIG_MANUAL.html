@@ -159,7 +159,7 @@ protected      23 terms in 4 groups, 4 paths
   <div class="grid g2" style="grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr)">
     <div>
       <pre><span class="k">$ pip install ai-paladin</span>   <span class="c"># the router; downloads nothing else</span>
-<span class="k">$ ai-paladin setup</span>         <span class="c"># asks before each download; no sudo</span>
+<span class="k">$ ai-paladin setup</span>         <span class="c"># opens the setup window; no sudo</span>
 <span class="k">$ ai-paladin</span>               <span class="c"># start: http://localhost:8722</span></pre>
       <table class="dense" style="margin-top:10px">
         <tr><th>setup step</th><th>What it does</th></tr>
@@ -171,18 +171,19 @@ protected      23 terms in 4 groups, 4 paths
         <tr><td>Models</td><td>Recommends one per bot that fits and passes the model rules; offers to
           download each.</td></tr>
       </table>
-      <p class="note" style="margin-top:6px"><code>--dry-run</code> downloads nothing &middot;
-        <code>--yes</code> answers yes &middot; <code>ai-paladin doctor</code> is the report only.</p>
+      <p class="note" style="margin-top:6px">The <strong>setup window</strong> (a browser app window) also opens
+        by itself when Ollama or a model is missing. <code>--terminal</code>, or no screen: the same steps as
+        questions. <code>--no-window</code> skips it &middot; <code>ai-paladin doctor</code> is the report only.</p>
     </div>
     <div>
       <div class="card ok"><span class="tag add">one yes at a time</span><h3>Nothing is fetched unasked</h3>
-        <p>Every download is its own yes/no, naming the source and the size first. Without a terminal, or
-        without a yes, nothing is fetched. A node pinned to the sovereign posture downloads nothing.</p></div>
+        <p>Every download is its own confirmation, in the window or the terminal, naming the source and the
+        size first. Without one, nothing is fetched. A node pinned to the sovereign posture downloads nothing.</p></div>
       <div class="card" style="margin-top:9px"><h3>When Ollama is not answering</h3>
         <p><strong>No system service:</strong> AI-Paladin starts Ollama itself as your user, loopback only, and
         stops it on exit. <strong>A system service:</strong> AI-Paladin never starts or reconfigures it &mdash;
         that takes sudo &mdash; and prints the command. <strong>Not installed:</strong> the router still starts
-        and says to run <code>ai-paladin setup</code>.</p></div>
+        and opens the setup window.</p></div>
       <div class="card warn" style="margin-top:9px"><span class="tag lim">the limit</span>
         <h3>The checksum is not a signature</h3>
         <p>It shows the download is complete and matches what was published. It comes from the same publisher

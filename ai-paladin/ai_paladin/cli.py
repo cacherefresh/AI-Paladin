@@ -7,10 +7,14 @@ The `ai-paladin` command.
                                ./run_demo.sh does
     ai-paladin --where         print which files are in force, and exit
     ai-paladin --port 8800     listen on another port
-    ai-paladin setup           check this machine, recommend a model for each
-                               bot, and install Ollama and those models - each
-                               only after you say yes. Never uses sudo.
-                               Options: --dry-run, --yes, --no-models.
+    ai-paladin --no-window     start it without opening the setup window
+    ai-paladin setup           open the setup window: check this machine,
+                               recommend a model for each bot, and install
+                               Ollama and those models - each only after you
+                               confirm. Never uses sudo. Starts the router if
+                               it is not running. Without a screen (SSH), or
+                               with --terminal, it asks in the terminal.
+                               Terminal options: --dry-run, --yes, --no-models.
     ai-paladin doctor          the hardware and Ollama report only
     ai-paladin models          list the catalog and what is installed
     ai-paladin models add      add your own model to custom_models.yaml
@@ -51,6 +55,9 @@ def _parse(argv):
                          "(the demo overlay and in-repo audit logs)")
     ap.add_argument("--port", type=int,
                     help="port to listen on (default 8722, or $PALADIN_PORT)")
+    ap.add_argument("--no-window", action="store_true",
+                    help="do not open the setup window, even when Ollama or "
+                         "a model is missing")
     ap.add_argument("--where", action="store_true",
                     help="show the config and log folders and every file in "
                          "force, then exit")
@@ -353,6 +360,46 @@ def models(argv) -> int:
     return 0
 
 
+TERMINAL_ONLY = ("--terminal", "--dry-run", "--yes", "--no-models",
+                 "-h", "--help")
+
+
+def _router_answering(port: int) -> bool:
+    import urllib.request
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:%d/api/health" % port,
+                                    timeout=2) as r:
+            return r.status == 200 and "AI-Paladin" in (r.headers.get("Server") or "")
+    except OSError:
+        return False
+
+
+def _setup_window(rest: list, demo: bool):
+    """
+    `ai-paladin setup` with a screen: open the setup window. Returns an exit
+    code, or None to fall back to the terminal version.
+    """
+    if any(a in TERMINAL_ONLY for a in rest):
+        return None
+    from ai_paladin.server import window
+    if window.disabled() or not window.has_screen():
+        print("No screen here, so setup runs in the terminal.\n")
+        return None
+    port = int(os.environ.get("PALADIN_PORT", "8722"))
+    if _router_answering(port):
+        how = window.open_window("http://127.0.0.1:%d/setup" % port)
+        if how:
+            print("Opened the setup window on the running router.")
+            return 0
+        print("Could not open a window; setup runs in the terminal.\n")
+        return None
+    # Start the router; it opens the window once it is listening.
+    os.environ["AI_PALADIN_WINDOW"] = "setup"
+    print("Starting the router for the setup window. It keeps running "
+          "afterwards;\nstop it with Ctrl+C.\n")
+    return main(["--demo"] if demo else [])
+
+
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["uninstall"]:
@@ -364,9 +411,16 @@ def main(argv=None) -> int:
             return 2
         if argv[0] == "models":
             return models(rest)
+        if argv[0] == "setup":
+            gui = _setup_window(rest, "--demo" in argv[1:])
+            if gui is not None:
+                return gui
+            rest = [a for a in rest if a != "--terminal"]
         from ai_paladin import setup_cmd
         return setup_cmd.main(rest) if argv[0] == "setup" else setup_cmd.doctor(rest)
     args = _parse(argv)
+    if args.no_window:
+        os.environ["AI_PALADIN_WINDOW"] = "off"
 
     if args.demo and not _use_demo_folders():
         return 2

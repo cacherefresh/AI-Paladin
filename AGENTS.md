@@ -141,9 +141,13 @@ the same sentence that it checks the catalog's recorded origin, not where
 weights came from.
 
 **Nothing is downloaded unasked.** `pip install` fetches only the package.
-Ollama and models are fetched only by `ai-paladin setup` (one yes/no each)
-or the dashboard's Download button (a server-issued confirmation for that
-one model), and never while the sovereign posture is armed. Do not add a
+Ollama and models are fetched only by `ai-paladin setup` (one yes/no each,
+in the setup window or the terminal) or the dashboard's Download button,
+each behind a server-issued confirmation for that one download, and never
+while the sovereign posture is armed. The setup window
+(`ui/demo/setup.html`, `server/setup_flow.py`, `server/window.py`) is a
+browser in app mode, not a GUI toolkit: do not add Tk, Qt or GTK, which
+need system packages and sudo. Do not add a
 download at start-up, on a timer, in a test, or "because the model is
 missing". Agents do not run `ai-paladin setup` or `ollama pull`; the hook
 refuses both. Tests stand in for the network and for Ollama.

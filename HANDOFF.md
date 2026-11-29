@@ -212,7 +212,10 @@ not new code, unless it fails.
    (the release gate machine is the place): the archive URL, the
    `sha256sum.txt` format and unpacking with `tar --zstd` are from
    Ollama's documentation and release page, and were tested only with
-   stand-ins.
+   stand-ins. Do it once in the setup window (it should open by itself
+   on a desktop; check it opens as a small app window, Install Ollama
+   asks to confirm, the log fills, a model downloads) and once with
+   `--terminal`. The window was checked only as a headless screenshot.
 4. **Try the extension in VS Code**: `npx @vscode/vsce package` in
    `vscode/ai-paladin/`, install the `.vsix`, open a scratch folder,
    start `ai-paladin`, ask for a change, accept one edit and reject

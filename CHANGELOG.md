@@ -45,6 +45,14 @@ over which model each bot runs and on what resources. Built on
   - each after its own yes/no - a no-sudo install of Ollama for the
   user (checksum verified) and the model downloads. `ai-paladin
   doctor`, `ai-paladin models`, `ai-paladin models add`.
+- **The setup window.** `ai-paladin setup` opens a small AI-Paladin Setup
+  window (a browser in app mode with its own profile, served by the
+  router at `/setup`), and `ai-paladin` opens it by itself when Ollama or
+  a bot's model is missing. Same steps and code as the terminal version;
+  the Ollama install sits behind a server-issued confirmation and is
+  refused when sealed. No GUI toolkit, so nothing more to install.
+  `--terminal` keeps the questions in the terminal; `--no-window` or
+  `AI_PALADIN_NO_WINDOW=1` turns the window off.
 - When nothing answers as Ollama and there is no system service,
   `ai-paladin` starts Ollama itself as the user and stops it on exit. A
   system service is never started or reconfigured.

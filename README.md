@@ -15,14 +15,43 @@ see it in action here:
 
 ```bash
 pip install ai-paladin      # installs the router. Downloads nothing else.
-ai-paladin setup            # checks this machine, recommends a model for each
-                            # bot, and installs Ollama and those models -
-                            # each only after you say yes. No sudo.
+ai-paladin setup            # opens the setup window: checks this machine,
+                            # recommends a model for each bot, and installs
+                            # Ollama and those models - each only after you
+                            # confirm. No sudo.
 ai-paladin                  # start -> http://localhost:8722
 ```
 
-`ai-paladin setup` is the only place anything is fetched, and it asks one
-yes/no per download, naming the source and the size first:
+### The setup window
+
+`ai-paladin setup` opens a small **AI-Paladin Setup** window. It also opens
+by itself when you run `ai-paladin` and Ollama or a bot's model is missing.
+
+```
+ ┌─ AI-Paladin Setup ──────────────────────────────┐
+ │ 1 This machine     ✓ 12 cores · 92 GB · 8 GB GPU │
+ │ 2 Ollama           [ Install Ollama ]            │
+ │ 3 A model per bot  sentry   all-minilm      ✓    │
+ │                    clerk    granite4:350m [Download]
+ │                    engineer gpt-oss:20b     ✓    │
+ │ 4 Done             [ Open the console ]          │
+ └──────────────────────────────────────────────────┘
+```
+
+The window is a browser in app mode (Chrome, Chromium, Edge or Brave, with
+its own profile folder), showing a page the router serves on 127.0.0.1. No
+GUI toolkit is needed: Python's Tk needs a system package and sudo on
+Ubuntu, so it is not used. With only Firefox it opens as an ordinary tab.
+With no screen (SSH, a server) setup asks its questions in the terminal
+instead, and so does `ai-paladin setup --terminal`. `ai-paladin --no-window`
+(or `AI_PALADIN_NO_WINDOW=1`) starts the router without it.
+
+The window and the terminal run the same steps on the same code. Every
+change goes through the router: the API token, a single-use confirmation
+for each download that shows its source and size first, and a refusal
+while the sovereign posture is armed.
+
+Setup is the only place anything is fetched, one confirmation per download:
 
 | Step | What it does |
 |---|---|
@@ -30,8 +59,8 @@ yes/no per download, naming the source and the size first:
 | Ollama | If it is missing, installs it **for your user only**, under `~/.local/share/ai-paladin/ollama`, from Ollama's official release archive, after checking its SHA-256 against the release's own list. That check shows the download is complete and matches what was published; it is not a signature. A system-wide install is an administrator's command, which setup prints and never runs. |
 | Models | Recommends one model per bot that fits this machine and passes the model rules below, and offers to download each. |
 
-`--dry-run` says what it would do and downloads nothing; `--yes` answers yes
-to everything. A node pinned to the sovereign posture downloads nothing.
+In the terminal, `--dry-run` says what it would do and downloads nothing;
+`--yes` answers yes to everything. A node pinned to the sovereign posture downloads nothing.
 
 When you run `ai-paladin` and Ollama is not answering: if there is no system
 service, AI-Paladin starts Ollama itself as your user (loopback only) and

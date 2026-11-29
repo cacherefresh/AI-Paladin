@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI-Paladin Setup</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2338bdf8' stroke-width='2.5'%3E%3Cpath d='M12 2 4 6v6c0 5 3.4 9.1 8 10 4.6-.9 8-5 8-10V6l-8-4z'/%3E%3Cpath d='m9 12 2 2 4-4'/%3E%3C/svg%3E">
+<!--
+  The setup window. Served by the router at /setup; opened by
+  `ai-paladin setup`, and by `ai-paladin` when Ollama or a model is missing.
+  Same steps and same code as the terminal setup (server/setup_flow.py).
+  Every change goes through the router's API: the token, the confirmation
+  challenge, and the sovereign-posture check are enforced there, not here.
+-->
+<style>
+  :root{
+    --bg:#0a0e14; --panel:#111823; --panel2:#0d141d; --line:#1e2a3a;
+    --ink:#e6edf5; --muted:#8b9bb0; --dim:#5b6b80;
+    --ok:#22c55e; --warn:#f59e0b; --crit:#ef4444; --accent:#38bdf8;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    --sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);
+       font-size:14px;line-height:1.5}
+  button{font:inherit;cursor:pointer}
+  header{display:flex;align-items:center;gap:10px;padding:14px 18px;
+         border-bottom:1px solid var(--line);background:var(--panel2)}
+  header svg{width:22px;height:22px;flex:none}
+  header b{font-size:15px;letter-spacing:.2px}
+  header span{color:var(--muted);font-size:13px}
+  main{padding:14px 16px 24px;max-width:760px;margin:0 auto}
+  .lead{color:var(--muted);margin:2px 2px 14px;font-size:13px}
+  .step{background:var(--panel);border:1px solid var(--line);border-radius:10px;
+        padding:12px 14px;margin-bottom:12px}
+  .step h2{display:flex;align-items:center;gap:9px;margin:0 0 8px;font-size:14px}
+  .num{width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;
+       justify-content:center;font-size:12px;font-family:var(--mono);flex:none;
+       border:1px solid var(--line);color:var(--muted)}
+  .num.ok{background:#0e1f16;border-color:#1f3d2c;color:var(--ok)}
+  .num.todo{border-color:var(--warn);color:var(--warn)}
+  .state{margin-left:auto;font-size:12px;font-weight:600}
+  .state.ok{color:var(--ok)} .state.todo{color:var(--warn)} .state.bad{color:var(--crit)}
+  pre,.mono{font-family:var(--mono);font-size:12px}
+  pre{margin:0;white-space:pre-wrap;color:var(--muted)}
+  .log{background:var(--panel2);border:1px solid var(--line);border-radius:7px;
+       padding:8px 10px;max-height:150px;overflow:auto;margin-top:8px}
+  p{margin:6px 0}
+  .muted{color:var(--muted)} .small{font-size:12px}
+  .btn{padding:7px 14px;border-radius:7px;border:1px solid var(--accent);
+       background:#0c2231;color:var(--accent);font-weight:600}
+  .btn:hover:not(:disabled){background:#10304a}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .btn.plain{border-color:var(--line);background:none;color:var(--muted);font-weight:500}
+  .btn.go{border-color:var(--ok);color:var(--ok);background:#0e1f16}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}
+  code{font-family:var(--mono);font-size:12px;background:var(--panel2);
+       border:1px solid var(--line);border-radius:5px;padding:1px 6px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{text-align:left;color:var(--dim);font-weight:500;font-size:11.5px;
+     padding:4px 6px;border-bottom:1px solid var(--line)}
+  td{padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+  tr:last-child td{border-bottom:0}
+  td small{display:block;color:var(--muted);font-size:11.5px}
+  .tier{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--muted)}
+  .tier i{width:9px;height:9px;border-radius:50%;display:inline-block}
+  .bar{height:5px;background:var(--line);border-radius:3px;margin-top:4px;overflow:hidden}
+  .bar i{display:block;height:100%;background:var(--accent)}
+  .banner{border:1px solid var(--crit);background:#2a1113;color:#fecaca;
+          border-radius:9px;padding:10px 12px;margin-bottom:12px;font-size:13px}
+  .best{border:1px solid #3b3313;background:#1d1a0d;border-radius:8px;
+        padding:8px 10px;margin-top:10px;font-size:13px}
+  .best b{color:#fcd34d}
+  /* confirmation */
+  .ask{position:fixed;inset:0;background:rgba(3,6,10,.72);display:none;
+       align-items:center;justify-content:center;padding:16px}
+  .ask.show{display:flex}
+  .ask .box{background:var(--panel);border:1px solid var(--line);border-radius:12px;
+       padding:16px 18px;max-width:480px;width:100%}
+  .ask h3{margin:0 0 8px;font-size:15px}
+  .ask p{white-space:pre-wrap;color:var(--muted);font-size:13px}
+  .err{color:var(--crit);font-size:12.5px;margin-top:6px}
+  footer{color:var(--dim);font-size:11px;font-family:var(--mono);text-align:center;padding:8px}
+</style>
+</head>
+<body>
+<header>
+  <svg viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2.2" aria-hidden="true">
+    <path d="M12 2 4 6v6c0 5 3.4 9.1 8 10 4.6-.9 8-5 8-10V6l-8-4z"/><path d="m9 12 2 2 4-4"/></svg>
+  <b>ℂacheℝefresh's AI-Paladin</b><span>&middot; Setup</span>
+</header>
+<main>
+  <p class="lead">Four steps to a working router. Nothing is downloaded until you
+    confirm it, nothing needs sudo, and every download is written to the audit log.</p>
+  <div id="sealed" class="banner" hidden></div>
+
+  <section class="step" aria-labelledby="h1">
+    <h2 id="h1"><span class="num" id="n1">1</span>This machine<span class="state" id="s1"></span></h2>
+    <pre id="hw">Checking ...</pre>
+  </section>
+
+  <section class="step" aria-labelledby="h2">
+    <h2 id="h2"><span class="num" id="n2">2</span>Ollama, which runs the models<span class="state" id="s2"></span></h2>
+    <div id="oll"></div>
+  </section>
+
+  <section class="step" aria-labelledby="h3">
+    <h2 id="h3"><span class="num" id="n3">3</span>A model for each bot<span class="state" id="s3"></span></h2>
+    <p class="muted small" id="rule"></p>
+    <div id="models"></div>
+  </section>
+
+  <section class="step" aria-labelledby="h4">
+    <h2 id="h4"><span class="num" id="n4">4</span>Done<span class="state" id="s4"></span></h2>
+    <p class="muted small" id="left"></p>
+    <div class="row">
+      <button class="btn go" id="console">Open the console</button>
+      <span class="muted small">You can close this window. Run <code>ai-paladin setup</code> to open it again.</span>
+    </div>
+  </section>
+  <footer>Everything here is checked by the router: the API token, a single-use
+    confirmation for each download, and the sovereign posture.</footer>
+</main>
+
+<div class="ask" id="ask" role="dialog" aria-modal="true" aria-labelledby="askTitle">
+  <div class="box">
+    <h3 id="askTitle"></h3><p id="askText"></p>
+    <div class="row" style="justify-content:flex-end">
+      <button class="btn plain" id="askNo">Cancel</button>
+      <button class="btn" id="askYes">Download</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g,
+  c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const TOKEN = (document.querySelector('meta[name="ai-paladin-token"]')||{}).content || "";
+const TIERC = {green:"#22c55e", blue:"#38bdf8", amber:"#f59e0b", purple:"#a78bfa",
+               orange:"#fb923c", red:"#ef4444"};
+let S = null, busy = false;
+
+function post(url, body){
+  return fetch(url, {method:"POST", body: JSON.stringify(body || {}),
+    headers: {"Content-Type":"application/json", "X-AI-Paladin-Token": TOKEN}});
+}
+
+function askConfirm(title, text, yes){
+  return new Promise(resolve => {
+    $("#askTitle").textContent = title; $("#askText").textContent = text;
+    $("#askYes").textContent = yes || "Download";
+    const done = v => { $("#ask").classList.remove("show");
+      document.removeEventListener("keydown", key); resolve(v); };
+    const key = e => { if(e.key === "Escape") done(false); };
+    $("#askYes").onclick = () => done(true); $("#askNo").onclick = () => done(false);
+    document.addEventListener("keydown", key);
+    $("#ask").classList.add("show"); $("#askNo").focus();
+  });
+}
+
+/* POST, and if the router answers with a confirmation challenge, show the
+   router's own description and send the challenge back only on Yes. */
+async function confirmed(url, body, title, yes){
+  let r = await post(url, body), st = await r.json();
+  if(r.status === 409 && st.confirm_challenge){
+    if(!await askConfirm(title, st.error, yes)) return null;
+    r = await post(url, Object.assign({}, body, {confirm: st.confirm_challenge}));
+    st = await r.json();
+  }
+  return {ok: r.ok, st};
+}
+
+function mark(n, cls, text){
+  $("#n" + n).className = "num " + (cls === "ok" ? "ok" : cls === "todo" ? "todo" : "");
+  $("#n" + n).textContent = cls === "ok" ? "✓" : n;
+  $("#s" + n).className = "state " + cls; $("#s" + n).textContent = text;
+}
+
+function renderOllama(){
+  const o = S.ollama, j = S.job, el = $("#oll");
+  const log = j.lines.length ? `<div class="log"><pre id="joblog">${esc(j.lines.join("\n"))}</pre></div>` : "";
+  if(o.answering){
+    mark(2, "ok", "running");
+    el.innerHTML = `<p>Ollama is answering on this machine (${esc({"system-service":"system service",
+      managed:"installed for this user by AI-Paladin", user:"installed for this user", none:"found"}[o.mode] || o.mode)}).</p>` + log;
+  } else if(j.state === "running"){
+    mark(2, "todo", "installing");
+    el.innerHTML = `<p>Installing Ollama for this user ...</p>` + log;
+  } else if(o.mode === "none"){
+    mark(2, "todo", "not installed");
+    el.innerHTML = `
+      <p>Ollama is not installed. AI-Paladin can install it <b>for this user only</b>, with no sudo:</p>
+      <p class="small mono muted">from&nbsp; ${esc(o.source || "(no archive for this processor)")}<br>
+        into&nbsp; ${esc(o.target)}<br>size&nbsp; about ${o.approx_gb} GB (the exact size is shown before you confirm)</p>
+      ${o.can_unpack ? "" : `<p class="err">Unpacking needs the <code>zstd</code> program, which is not installed.
+        An administrator runs <code>sudo apt install zstd</code>, then press Check again.</p>`}
+      <div class="row"><button class="btn" id="install" ${o.can_unpack && o.archive && !S.sealed ? "" : "disabled"}>Install Ollama</button>
+        <button class="btn plain" id="recheck">Check again</button></div>
+      <p class="small muted">Prefer a system-wide install? An administrator can run <code>${esc(o.system_install)}</code></p>
+      <div id="ierr" class="err"></div>` + log;
+    const b = $("#install"); if(b) b.onclick = installOllama;
+  } else if(o.mode === "system-service"){
+    mark(2, "todo", "stopped");
+    el.innerHTML = `<p>Ollama is installed as a system service and is not running. Starting a
+      system service needs an administrator, so AI-Paladin does not do it:</p>
+      <p><code>${esc(o.service_start)}</code></p>
+      <div class="row"><button class="btn plain" id="recheck">Check again</button></div>`;
+  } else {
+    mark(2, "todo", "stopped");
+    el.innerHTML = `<p>Ollama is installed for this user and is not running.</p>
+      <div class="row"><button class="btn" id="start" ${o.startable ? "" : "disabled"}>Start Ollama</button>
+        <button class="btn plain" id="recheck">Check again</button></div><div id="ierr" class="err"></div>` + log;
+    const b = $("#start"); if(b) b.onclick = startOllama;
+  }
+  const rc = $("#recheck"); if(rc) rc.onclick = () => refresh(true);
+  if(j.state === "done" && !j.ok && !o.answering)
+    el.insertAdjacentHTML("beforeend", `<p class="err">The install did not finish. The log above says why.</p>`);
+  const lg = $("#joblog"); if(lg) lg.parentNode.scrollTop = lg.parentNode.scrollHeight;
+}
+
+function pullOf(id){ return (S.pulls || []).find(p => p.model === id); }
+
+function modelCell(m, installed){
+  if(!m) return `<td colspan="3" class="muted">No model in the catalog fits this machine and passes the rules.</td>`;
+  const p = pullOf(m.id), t = m.tier || {};
+  let action;
+  if(installed) action = `<span class="state ok">downloaded</span>`;
+  else if(p && !p.done){
+    const pct = p.total ? Math.floor(100 * p.completed / p.total) : 0;
+    action = `<span class="small muted">${esc(p.status || "starting")} ${pct}%</span><div class="bar"><i style="width:${pct}%"></i></div>`;
+  } else if(installed === null) action = `<span class="small muted">start Ollama first</span>`;
+  else action = `<button class="btn" data-pull="${esc(m.id)}" ${S.sealed ? "disabled" : ""}>Download</button>`
+       + (p && p.done && !p.ok ? `<div class="err">${esc(p.error)}</div>` : "");
+  return `<td><b>${esc(m.name)}</b><small>${esc(m.id)} &middot; ${esc(m.vendor)} &middot; ${esc(m.origin)} &middot; ${esc(m.license)}</small></td>
+    <td class="mono">${m.weights_gb} GB<br><span class="tier" title="${esc(t.why)}"><i style="background:${TIERC[t.id] || "#888"}"></i>${esc(t.label)}</span></td>
+    <td>${action}</td>`;
+}
+
+function renderModels(){
+  $("#rule").textContent = "Rule in force: " + S.rule + ".";
+  const rows = S.bots.map(b => `<tr><td><b>${esc(b.bot)}</b><small>${b.stopped ? "stopped" : "set to " + esc(b.now)}</small></td>${modelCell(b.model, b.installed)}</tr>`).join("");
+  let html = `<table><thead><tr><th>Bot</th><th>Recommended here</th><th>Size, fit</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
+  if(S.best){
+    const p = pullOf(S.best.id);
+    const act = S.best_installed ? `<span class="state ok">downloaded</span>`
+      : p && !p.done ? `<span class="small muted">downloading ${p.total ? Math.floor(100 * p.completed / p.total) : 0}%</span>`
+      : S.best_installed === false ? `<button class="btn" data-pull="${esc(S.best.id)}" ${S.sealed ? "disabled" : ""}>Download</button>` : "";
+    html += `<div class="best"><b>&#9733; Best for coding on this machine:</b> ${esc(S.best.name)}
+      <span class="muted">(${esc(S.best.id)}, ${S.best.weights_gb} GB, ${esc((S.best.tier||{}).label)})</span>
+      ${S.best.speed && S.best.speed.tok_s ? `<span class="muted"> &middot; ~${S.best.speed.tok_s} tok/s, estimate</span>` : ""}
+      <div class="row">${act}</div></div>`;
+  }
+  $("#models").innerHTML = html + `<div id="merr" class="err"></div>`;
+  document.querySelectorAll("[data-pull]").forEach(b => b.onclick = () => pull(b.dataset.pull));
+  const stopped = S.bots.filter(b => b.stopped).length;
+  if(!S.ollama.answering) mark(3, "", "after Ollama");
+  else if(stopped) mark(3, "todo", stopped + " bot" + (stopped > 1 ? "s" : "") + " without a model");
+  else mark(3, "ok", "every bot has a model");
+}
+
+function render(){
+  $("#hw").textContent = S.summary.join("\n");
+  mark(1, "ok", "checked");
+  const sb = $("#sealed");
+  sb.hidden = !S.sealed;
+  sb.textContent = S.sealed ? "Downloads are off: " + S.sealed + ". Nothing may be fetched from outside this machine. "
+    + "Bring Ollama and the models in by hand (docs/MODELS.md, \"Air-gapped machines\")." : "";
+  renderOllama(); renderModels();
+  if(S.needs.length){ mark(4, "todo", "not yet");
+    $("#left").textContent = "Still missing: " + S.needs.join("; ") + ". The console works without these, "
+      + "with the missing bots stopped; the keyword gate runs either way."; }
+  else { mark(4, "ok", "ready"); $("#left").textContent = "Everything is in place."; }
+}
+
+let LAST = "";
+async function refresh(force){
+  if(busy) return; busy = true;
+  try{
+    const text = await (await fetch("/api/setup")).text();
+    if(force || text !== LAST){ LAST = text; S = JSON.parse(text); render(); }
+  }
+  catch(err){ $("#hw").textContent = "The router is not answering. Start it with: ai-paladin"; }
+  finally{ busy = false; }
+}
+
+async function installOllama(){
+  const r = await confirmed("/api/setup/ollama", {}, "Install Ollama for this user?", "Install");
+  await refresh(true);
+  if(r && !r.ok) $("#ierr").textContent = r.st.error || "refused";
+}
+
+async function startOllama(){
+  const r = await post("/api/setup/ollama/start", {}), st = await r.json();
+  await refresh(true);
+  if(!r.ok || !st.ok) $("#ierr").textContent = st.error || st.detail;
+}
+
+async function pull(id){
+  const r = await confirmed("/api/models/pull", {model: id}, "Download " + id + "?", "Download");
+  await refresh(true);
+  if(r && !r.ok) $("#merr").textContent = "Download refused: " + (r.st.error || "refused");
+}
+
+$("#console").onclick = () => { location.href = "/"; };
+refresh();
+setInterval(() => { if(!document.hidden && !$("#ask").classList.contains("show")) refresh(); }, 2000);
+</script>
+</body>
+</html>

@@ -18,6 +18,12 @@ Endpoints
     POST /api/posture           change posture (refused when lock_mode is set)
     GET  /api/onprem            model catalog, selected model, internet access
     POST /api/onprem            select a model and/or set internet access
+    GET  /setup                 the setup window's page
+    GET  /api/setup             what setup would do: hardware, Ollama, a model
+                                per bot, what is missing
+    POST /api/setup/ollama      install Ollama for this user, after a
+                                confirmation; never when sealed; no sudo
+    POST /api/setup/ollama/start  start an Ollama this user owns
     GET  /api/hardware          what this machine has (cores, RAM, GPUs, Ollama)
     GET  /api/bots              each bot's model, sliders, fit; the model rules
     POST /api/bots              change a bot, the GPU switch, K/V cache type,
@@ -57,6 +63,8 @@ from ai_paladin.server import api_guard
 from ai_paladin.server import downloads
 from ai_paladin.server import hwprobe
 from ai_paladin.server import kvstats
+from ai_paladin.server import setup_flow
+from ai_paladin.server import window
 from ai_paladin.router.classifier import (CORPORA, Config, list_corpus_files,
                                           register_workspace)
 
@@ -693,18 +701,20 @@ class Handler(BaseHTTPRequestHandler):
             return
         p = self._path()
 
-        if p in ("/", "/index.html"):
+        pages = {"/": "index.html", "/index.html": "index.html",
+                 "/setup": "setup.html", "/setup.html": "setup.html"}
+        if p in pages:
             try:
-                with open(os.path.join(UI_DIR, "index.html"), "rb") as fh:
+                with open(os.path.join(UI_DIR, pages[p]), "rb") as fh:
                     html = fh.read().decode("utf-8")
-                # The dashboard's copy of this start's API token. Another
+                # The page's copy of this start's API token. Another
                 # origin cannot read this page, so it cannot learn the token.
                 meta = ('<meta name="ai-paladin-token" content="%s">'
                         % api_guard.TOKEN)
                 html = html.replace("<head>", "<head>\n" + meta, 1)
                 return self._send(200, html, "text/html; charset=utf-8")
             except OSError:
-                return self._send(404, {"error": "ui/demo/index.html missing"})
+                return self._send(404, {"error": "ui/demo/%s missing" % pages[p]})
 
         if p == "/api/config":
             health = onprem_health()
@@ -750,6 +760,8 @@ class Handler(BaseHTTPRequestHandler):
             # what each bot really runs on, and the chart shows that.
             return self._send(200, ORG.status())
 
+        if p == "/api/setup":
+            return self._send(200, setup_flow.state())
         if p == "/api/hardware":
             return self._send(200, hardware_state())
 
@@ -854,6 +866,25 @@ class Handler(BaseHTTPRequestHandler):
             except PermissionError as exc:
                 return self._send(409, {"error": str(exc),
                                         "posture": posture_state()})
+            except ValueError as exc:
+                return self._send(400, {"error": str(exc)})
+
+        # --- the setup window: Ollama for this user, confirmed, no sudo --
+        if p == "/api/setup/ollama":
+            try:
+                job = setup_flow.install(data, self._actor())
+                return self._send(200, {"job": job})
+            except api_guard.ConfirmationRequired as exc:
+                return self._send(409, {"error": str(exc),
+                                        "confirm_challenge": exc.challenge,
+                                        "confirm_ttl_s": api_guard.CONFIRM_TTL_S})
+            except PermissionError as exc:
+                return self._send(409, {"error": str(exc)})
+            except ValueError as exc:
+                return self._send(400, {"error": str(exc)})
+        if p == "/api/setup/ollama/start":
+            try:
+                return self._send(200, setup_flow.start_ollama(self._actor()))
             except ValueError as exc:
                 return self._send(400, {"error": str(exc)})
 
@@ -1123,6 +1154,32 @@ def ensure_ollama() -> str:
     return "NOT INSTALLED. Run:  ai-paladin setup"
 
 
+def open_setup_window(mode: str = None, opener=None) -> str:
+    """
+    Open the setup window, once the server is bound. AI_PALADIN_WINDOW is
+    set by the command line: 'setup' (ai-paladin setup) always opens it,
+    'auto' (plain ai-paladin, the default) opens it only when something is
+    missing, 'off' (--no-window) never does. Returns a line for the console.
+    """
+    mode = mode or os.environ.get("AI_PALADIN_WINDOW", "auto")
+    if mode == "off":
+        return ""
+    missing = setup_flow.needs() if mode == "auto" else []
+    if mode == "auto" and not missing:
+        return ""
+    url = "http://127.0.0.1:%d/setup" % PORT
+    how = (opener or window.open_window)(url)
+    if missing:
+        print("  setup     %s" % "; ".join(missing))
+    if how:
+        line = "opened the setup window (%s)" % ("app window" if how == "app"
+                                                  else "browser tab")
+    else:
+        line = "no window could be opened here - open %s yourself" % url
+    print("  setup     %s\n" % line)
+    return line
+
+
 def main():
     ollama_note = ensure_ollama()
     _boot_onprem()
@@ -1217,6 +1274,7 @@ def main():
     # Bind before sealing: server_bind() resolves its own listen address, and
     # the guard has no way to tell that lookup apart from an outbound one.
     httpd = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+    open_setup_window()
 
     # Apply the starting posture. An operator pin wins over the default, and
     # sealing at boot means the perimeter is up before the first prompt.
