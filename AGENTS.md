@@ -65,6 +65,39 @@ updated (merge commit). The `v*` tag on sanctuary is what publishes
 to production PyPI; the merge itself does not. The numbered order
 and the install commands are in `docs/RELEASING.md`.
 
+### Release-target labels on pull requests
+
+Every pull request carries exactly one label naming the release its work
+is for. The labels exist on GitHub (created by Rob, 2026-11-29):
+
+| Label | For |
+|---|---|
+| `v0.4.0 release target` | the v0.4.0 release: `feature/v0.4.0` and fixes to it |
+| `v0.5.0 release target` | package log and vulnerability panel (`docs/ROADMAP.md` section 10) |
+| `v0.6.0 release target` | the install guard (`docs/ROADMAP.md` section 10) |
+
+This applies to both kinds of merge:
+
+- a `feature/...` or `bugfix/...` branch into `development`: the label of
+  the release the work goes towards;
+- `development` into `sanctuary`: the label of the release being
+  promoted.
+
+Rules:
+
+- The release target is the version that will be in `VERSION` when the
+  work ships, not the version in `VERSION` today.
+- One target per PR. If a branch's work spans two releases, split it.
+- When a release needs a label that does not exist yet (v0.7.0 and on),
+  say so to Rob; do not invent label names. Name it the same way:
+  `v<VERSION> release target`.
+- Other labels (`enhancement`, `bug`, `documentation`, `Distribution`)
+  may be added beside the release target.
+- An agent that cannot apply labels itself (no `gh`, or no permission)
+  names the label in the first line of the PR description and in its
+  message to Rob, so he applies it when he opens or merges the PR.
+- The issue for a release's work carries the same label.
+
 ## Scratch notes go in `TEMPORARY/TEMP_NOTES.md`
 
 Session-specific working notes - staging plans, window layouts for a demo,
