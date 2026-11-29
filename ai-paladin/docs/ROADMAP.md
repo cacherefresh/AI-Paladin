@@ -787,9 +787,199 @@ limit in the same sentence (`AGENTS.md`).
 
 ---
 
+## 10. Package log and vulnerability panel
+
+**Planned, not built (requested by Rob, 2026-11-29). Target: v0.5.0, after
+v0.4.0 is merged.** Branch `feature/package-log-and-cve-panel` carries this
+plan only. Nothing below exists yet.
+
+### What it is for
+
+Two questions a team should be able to answer from the dashboard:
+
+1. *Which packages came onto this machine through AI work?*
+2. *How exposed are we right now, and what do we do about the worst one?*
+
+### What it will and will not cover
+
+Stated first, because this feature is easy to overstate:
+
+- **The package log records what AI-Paladin can see**: package-install
+  commands a Claude Code agent asks to run (through the hook), dependency
+  changes the on-prem model proposes as reviewed edits, and AI-Paladin's own
+  downloads (Ollama, models). It does **not** see a person typing `pip
+  install` in a terminal, a package a program fetches for itself, or
+  anything done on another machine.
+- **A logged command is a request, not proof of what was installed.** The
+  hook sees `pip install requests`; it does not see which version or which
+  extra packages the package manager chose. Resolved versions come from
+  reading lockfiles and the environment afterwards (step 3 below).
+- **The vulnerability scan reports what a public database knows** about the
+  package versions it is given. No match means "no known vulnerability on
+  record", not "safe". It does not find flaws in your own code.
+- **Scanning sends package names and versions to an outside service**
+  (OSV.dev) unless an offline database is used. That is egress, so it is
+  refused in the sovereign posture, and names matching a protected keyword
+  are never sent.
+- **"Suggest hardening" is advice from the on-prem model.** It proposes; a
+  person reviews and applies. It never installs, upgrades or removes
+  anything itself.
+
+### Design
+
+**Package log.** A new append-only file, `packages.jsonl`, in the log
+folder beside `events.jsonl`. One line per package event:
+
+    {"ts": "...", "source": "big-ai" | "on-prem" | "setup",
+     "via": "hook:Bash" | "edit:requirements.txt" | "setup:ollama",
+     "ecosystem": "PyPI" | "npm" | "crates.io" | "Go" | "apt" | ...,
+     "name": "requests", "version": "2.32.3" | null,
+     "resolved": true | false, "command": "pip install requests",
+     "task_id": "...", "outcome": "asked" | "allowed" | "blocked" | "accepted"}
+
+Where the lines come from:
+
+| Source | How it is seen | Limit |
+|---|---|---|
+| BIG-AI (a Claude Code agent) | The PreToolUse hook already reads every Bash command. A parser recognises `pip`, `pipx`, `uv`, `poetry`, `npm`, `pnpm`, `yarn`, `cargo`, `go get`, `gem`, `apt`, `dnf`, `brew`. | Request only; no resolved version. Advisory, like the rest of the hook (section 9). |
+| On-prem bot | It cannot run commands. A reviewed edit that touches a manifest or lockfile (`requirements.txt`, `pyproject.toml`, `package.json`, `Cargo.toml`, `go.mod`, ...) is diffed for added or changed dependencies; logged when proposed and again when accepted. | Only edits made through AI-Paladin. |
+| Setup | Ollama, models and the router package itself, already confirmed and audited. | |
+
+**Vulnerability scan.** `server/vulns.py` asks OSV.dev (`/v1/querybatch`,
+no key needed) about each distinct (ecosystem, name, version), and stores
+the answer in `vulns.json` in the log folder. It runs when the router
+starts, when the package list changes, and on a **Scan now** button; never
+more than once an hour by itself. Not a live feed.
+
+What is scanned (each one a setting):
+
+- packages in the package log that have a resolved version;
+- manifests and lockfiles in the registered project folder;
+- AI-Paladin's own Python environment, and the installed Ollama version.
+
+**The switch.** `vulnerability_scan` in `router/policy.yaml`: `enabled:
+true` by default, `source: osv`, `lock: false`. A dashboard toggle changes
+it for this machine. It is not a protection gate (switching it off loses
+information, it does not let data out), so no confirmation; the change is
+audited. Sealed posture: no query is sent, the panel shows the last result
+with its date and says why it is not fresh.
+
+**Severity.** Each finding carries its CVSS base score (0.0 to 10.0) and
+band (low / medium / high / critical) from the database record. Where a
+record has no score, it is shown as "unscored", sorted after scored ones,
+and never guessed.
+
+**Top bar.** A chip beside the posture chip: `CVE 9.1 critical`, the
+highest score among open findings; `CVE none known` when there are none;
+`CVE not scanned` when the scan is off or has never run. Colour plus text,
+never colour alone.
+
+**"Addressed".** A finding stops counting when either:
+
+- a rescan no longer matches (the package was upgraded or removed), or
+- a person marks it *accepted* or *not applicable* with a written reason.
+  That is audited, shown in the panel with who and why, counted on the chip
+  (`CVE 6.5 medium, 1 accepted`), and reported at start-up like other
+  reductions in protection.
+
+So with scores 3, 6, 5, 6, 9: fix the 9 and the chip shows 6.
+
+**The panel.** A third fold-away menu, **Vulnerabilities**, beside Settings
+and Metrics: findings sorted worst first, each with the package, the
+version found, the fixed version if one exists, where it was seen (which
+log line or file), and a link to the CVE record (osv.dev, with the NVD and
+GitHub advisory links the record carries). Also the path of
+`packages.jsonl` and `vulns.json`, the time of the last scan, and the
+**Scan now** button.
+
+**Explore solutions.** Opens a dialog for the highest open finding (and any
+others at the same score): what the flaw is, which versions are affected,
+what fixes it, taken from the database record word for word and labelled
+as such. Below it, optionally, a plain-language explanation from the
+on-prem model, labelled as the model's reading. On-prem only: the
+dependency list is not sent to BIG-AI.
+
+**Suggest hardening.** Asks the on-prem model for a way to close the
+finding, given the record and the manifest. Where the record names a fixed
+version, the suggestion includes the exact manifest change as a **reviewed
+edit** (the v0.4.0 flow: a diff, Accept or Reject). Other suggestions
+(a configuration change, removing the dependency, a compensating control)
+are text. Nothing is run. Labelled as advice.
+
+### Todo list
+
+Each step is one commit with its tests. Steps marked **(gate)** change a
+gate file or the hook and need Rob's review.
+
+- [ ] 0. Rob answers the open questions below.
+- [ ] 1. `bus/packages.py`: the `packages.jsonl` writer and reader, the
+      record format above, log rotation in line with the other logs.
+      `/api/metrics` lists the file.
+- [ ] 2. **(gate)** Package-command parser (`security/package_commands.py`)
+      and its call from the hook: recognise install commands for the
+      package managers listed above, log each package as `asked` plus the
+      hook's verdict. The hook's decisions do not change. Fixtures for
+      every manager, including several packages per command, version pins,
+      `-r requirements.txt`, and commands inside `bash -c`.
+- [ ] 3. Resolved versions: after an allowed install, read the lockfile or
+      environment the command names (`pip freeze`-style metadata,
+      `package-lock.json`, `Cargo.lock`) and write `resolved` lines. Needs
+      a PostToolUse hook entry, which the installer does not add today.
+      **(gate)**
+- [ ] 4. Manifest diffing in `nodes/edits.py`: dependency changes in a
+      proposed edit are logged at proposal and at acceptance.
+- [ ] 5. Setup downloads (Ollama, models) written to the package log as
+      well as the audit log.
+- [ ] 6. **(gate)** `vulnerability_scan` in `router/policy.yaml` and the
+      notification topic `vulns`; the per-machine override in
+      `local_models.yaml` or its own settings file.
+- [ ] 7. `server/vulns.py`: inventory (log, project manifests, own
+      environment), the OSV batch query, `vulns.json`, the hourly limit,
+      refusal when sealed, protected-keyword names withheld, CVSS score and
+      band, "unscored". Tests stand in for the network.
+- [ ] 8. Accepting a finding: `POST /api/vulns/accept` with a reason,
+      audited, reported at start-up; undo.
+- [ ] 9. API: `GET /api/vulns`, `POST /api/vulns/scan`,
+      `GET /api/packages`.
+- [ ] 10. Dashboard: the top-bar chip; the Vulnerabilities fold-away panel
+      with links; the scan toggle in Settings; state remembered like the
+      other two menus. VS Code side bar: the chip only.
+- [ ] 11. **Explore solutions** dialog: the record, then the optional
+      on-prem explanation.
+- [ ] 12. **Suggest hardening**: the on-prem prompt, the reviewed edit for
+      a fixed version, text for anything else.
+- [ ] 13. Status-bar item in the extension shows the highest score beside
+      the posture.
+- [ ] 14. Docs: README, AGENTS.md (what the log covers and does not; scan
+      is egress; advice is advice), manual slides, CHANGELOG, HANDOFF.
+      Version 0.5.0.
+- [ ] 15. Live check on a project with a known-vulnerable pinned
+      dependency: the chip shows it, the upgrade edit clears it, the chip
+      drops to the next one.
+
+### Open questions for Rob
+
+1. **What to scan by default.** Recommended: all three (the package log,
+   the registered project folder, AI-Paladin's own environment). The
+   project folder is where most findings will be.
+2. **Sending names to OSV.dev.** Recommended: on by default as asked, off
+   when sealed, protected-keyword names withheld, and a line in the panel
+   saying what is sent and where. Is that acceptable for the customers you
+   have in mind, or should the default be off for regulated installs?
+3. **Should the hook ever block an install** of a package version with a
+   known critical vulnerability, or only log it? Recommended: log only in
+   v0.5.0; blocking is a policy decision with false-positive cost.
+4. **System packages** (`apt`, `dnf`): log them, yes. Scan them? OSV covers
+   Debian and Ubuntu, but matching installed system packages is a larger
+   job. Recommended: log now, scan later.
+5. **Offline database** for sovereign nodes (import an OSV export by hand).
+   Recommended: a follow-up, noted here, not in v0.5.0.
+
+---
+
 ## Scope note
 
-Sections 1–4 and 6–9 are **roadmap, not product**, and section 5 is half of each — the sovereign posture ships and is enforced; the LAN-scoped ring inside it does not. Section 7 is the one item here that produces evidence rather than capability, and it is the only one that can start today. They do appear in the investor deck,
+Sections 1–4 and 6–10 are **roadmap, not product**, and section 5 is half of each — the sovereign posture ships and is enforced; the LAN-scoped ring inside it does not. Section 7 is the one item here that produces evidence rather than capability, and it is the only one that can start today. They do appear in the investor deck,
 but only as a clearly-badged *Future endeavour* block placed **after** "The
 honest inventory" — never interleaved with the proof slides.
 

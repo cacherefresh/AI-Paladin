@@ -245,6 +245,15 @@ not new code, unless it fails.
    patterns added to `security/policies/commands.yaml`
    (`ai-paladin setup`, `ollama pull`).
 
+### (e3) Planned next: package log and vulnerability panel (v0.5.0)
+
+Not started, and not to start until `feature/v0.4.0` is merged. The
+plan and its todo list are `ai-paladin/docs/ROADMAP.md` section 10, on
+branch `feature/package-log-and-cve-panel` (cut from `feature/v0.4.0`;
+it holds the plan only). Step 0 is Rob answering the five open
+questions at the end of that section. The matching GitHub issue text
+is `DISTRIBUTION/ISSUE_package_log_and_cves.md`; Rob files it.
+
 ### (f) Ubuntu PPA
 
 After the VS Code work, add Debian packaging on its own `feature/`
