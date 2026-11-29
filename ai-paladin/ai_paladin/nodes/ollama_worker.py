@@ -233,7 +233,7 @@ def _post_chat(endpoint, payload, stream, task_id, started, timing):
 
 def run(prompt: str, cfg, task_id: str, staged_files=None, corpus_id="alpha-ip",
         model: dict = None, internet: str = "off", max_tokens: int = None,
-        toggles: dict = None):
+        toggles: dict = None, options: dict = None):
     """
     Execute a task on-prem. Blocking; call it on a thread.
 
@@ -251,6 +251,21 @@ def run(prompt: str, cfg, task_id: str, staged_files=None, corpus_id="alpha-ip",
                       "capabilities": ["tools"], "max_tokens": 420}
     tag = model["id"]
     name = model.get("name", tag)
+
+    # The model-origin rule, checked again here, in the worker, immediately
+    # before anything is sent to a model. The server checks it too; this is
+    # the last point at which a refused model could still be stopped.
+    from ai_paladin.nodes import bots
+    from ai_paladin.router import origin
+    ok, why = origin.allowed(bots.entry(tag) or model, bots.origin_rule())
+    if not ok:
+        _phase(task_id, "error", "%s was not run: %s" % (tag, why))
+        bus.notify("models.origin", "Model refused by the origin rule",
+                   "%s was not run: %s." % (tag, why),
+                   severity="critical", task_id=task_id, model=tag)
+        bus.emit("done", task_id=task_id, source="onprem", elapsed_s=0,
+                 error="model refused by the origin rule")
+        return {"text": "", "error": why}
     caps = set(model.get("capabilities") or [])
     max_tokens = int(max_tokens or model.get("max_tokens") or 420)
     keep_alive = node.get("keep_alive", "60m")
@@ -363,8 +378,11 @@ def run(prompt: str, cfg, task_id: str, staged_files=None, corpus_id="alpha-ip",
         for rnd in range(MAX_TOOL_ROUNDS + 1):
             payload = {"model": tag, "messages": messages, "stream": True,
                        "keep_alive": keep_alive,
-                       "options": {"num_predict": max_tokens,
-                                   "temperature": 0.4}}
+                       # load-time options (cores, GPU, context) come from
+                       # the bot's settings; the rest are per request
+                       "options": dict(options or {},
+                                       num_predict=max_tokens,
+                                       temperature=0.4)}
             if model.get("think") is not None:
                 payload["think"] = model["think"]
             # Last round: no tools, so the model has to answer.

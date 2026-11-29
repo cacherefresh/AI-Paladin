@@ -18,6 +18,10 @@ Endpoints
     POST /api/posture           change posture (refused when lock_mode is set)
     GET  /api/onprem            model catalog, selected model, internet access
     POST /api/onprem            select a model and/or set internet access
+    GET  /api/hardware          what this machine has (cores, RAM, GPUs, Ollama)
+    GET  /api/bots              each bot's model, sliders, fit; the model rules
+    POST /api/bots              change a bot, the GPU switch, K/V cache type,
+                                or the model-origin rule
 """
 
 import contextlib
@@ -33,12 +37,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from ai_paladin.bigai import simulated as bigai
 from ai_paladin.bus import metrics
 from ai_paladin.bus import notifications as bus
+from ai_paladin.nodes import bots
 from ai_paladin.nodes import ollama_worker
 from ai_paladin.nodes import web_tools
 from ai_paladin.router import dispatch
+from ai_paladin.router import origin
 from ai_paladin.nodes.subagents import Org
 from ai_paladin.security import egress_guard
 from ai_paladin.server import api_guard
+from ai_paladin.server import hwprobe
 from ai_paladin.router.classifier import CORPORA, Config, list_corpus_files
 
 from ai_paladin import __version__, config_layers
@@ -141,10 +148,7 @@ def _installed_models():
     return [m["name"] for m in data.get("models", [])]
 
 
-def _same_tag(a: str, b: str) -> bool:
-    """'flint' and 'flint:latest' name the same model."""
-    norm = lambda t: t if ":" in t.rsplit("/", 1)[-1] else t + ":latest"
-    return norm(a) == norm(b)
+_same_tag = bots.same_tag
 
 
 def onprem_health() -> dict:
@@ -152,7 +156,8 @@ def onprem_health() -> dict:
     try:
         names = _installed_models()
         return {"online": True, "models": names,
-                "model_present": any(_same_tag(want, n) for n in names),
+                "model_present": bool(want) and any(_same_tag(want, n)
+                                                    for n in names),
                 "model": want}
     except (urllib.error.URLError, OSError, ValueError, KeyError) as exc:
         return {"online": False, "error": str(exc), "model": want}
@@ -161,45 +166,36 @@ def onprem_health() -> dict:
 # ---------------------------------------------------------------------------
 # On-prem model selection and internet access
 # ---------------------------------------------------------------------------
-# The model is a per-machine preference, persisted to config/local_models.yaml
-# (gitignored; docs/ROADMAP.md section 8). Internet access is NOT persisted:
-# every boot starts at policy.yaml's internet_access.default, so a read/write
-# setting cannot quietly survive a restart.
+# Which model each bot runs on, and with what resources, is a per-machine
+# preference kept in local_models.yaml in the settings folder and decided in
+# ai_paladin/nodes/bots.py. Internet access is NOT persisted: every boot
+# starts at policy.yaml's internet_access.default, so a read/write setting
+# cannot quietly survive a restart.
 
 _onprem_lock = threading.Lock()
 _onprem = {"model": None, "internet": None, "toggles": {}}
 
+NO_MODEL = {"id": "", "name": "no model", "capabilities": [], "labels": []}
+
 
 def load_catalog() -> dict:
-    try:
-        cat = config_layers.load_whole("catalog.yaml")[0]
-    except OSError:
-        cat = {}
-    allow = set(cat.get("license_allowlist") or [])
-    for m in cat.get("models", []):
-        m["license_ok"] = m.get("license") in allow
-    return cat
+    return bots.catalog()
 
 
 def _catalog_entry(tag: str):
-    for m in load_catalog().get("models", []):
-        if _same_tag(m["id"], tag):
-            return m
-    return None
-
-
-def _fallback_entry() -> dict:
-    node = CFG.nodes.get("onprem", {})
-    return {"id": node.get("ollama_model", "devstral-small-2:latest"),
-            "name": node.get("model", "dev-mistral-2"),
-            "capabilities": ["tools"], "max_tokens": 420, "labels": [],
-            "license_ok": True}
+    return bots.entry(tag)
 
 
 def selected_model() -> dict:
-    with _onprem_lock:
-        tag = _onprem["model"]
-    return (_catalog_entry(tag) if tag else None) or _fallback_entry()
+    """
+    The on-prem bot's model. When no model passes the licence and origin
+    rules the bot is stopped: `id` is '' and `stopped` says why. It never
+    falls back to a model a rule refuses.
+    """
+    eff = bots.effective("engineer")
+    if eff["entry"]:
+        return eff["entry"]
+    return dict(NO_MODEL, stopped=eff["stopped"])
 
 
 def _ia() -> dict:
@@ -252,67 +248,41 @@ def effective_internet(protected: bool = False, sealed: bool = False) -> dict:
 
 
 def _boot_onprem():
-    cat = load_catalog()
-    saved = {}
-    try:
-        with open(LOCAL_MODELS_PATH, "r", encoding="utf-8") as fh:
-            saved = (yaml.safe_load(fh) or {}).get("onprem", {}) or {}
-    except OSError:
-        pass
-    model = saved.get("model") or cat.get("default")
-    try:
-        names = _installed_models()
-    except (urllib.error.URLError, OSError, ValueError, KeyError):
-        names = []
-    entry = _catalog_entry(model) if model else None
-    if not entry or not entry.get("license_ok") or (
-            names and not any(_same_tag(entry["id"], n) for n in names)):
-        model = cat.get("fallback") or _fallback_entry()["id"]
     default = internet_lock() or _ia().get("default", "read")
     with _onprem_lock:
-        _onprem["model"] = model
+        _onprem["model"] = selected_model()["id"] or None
         _onprem["internet"] = default if default in internet_modes() else "off"
         # Like the internet setting, toggles are not persisted: every boot
         # starts at policy.yaml's defaults.
         _onprem["toggles"] = web_tools.toggle_defaults(CFG.policy)
 
 
-def _persist_model(tag: str):
-    os.makedirs(os.path.dirname(LOCAL_MODELS_PATH), exist_ok=True)
-    with open(LOCAL_MODELS_PATH, "w", encoding="utf-8") as fh:
-        fh.write("# Per-machine model selection, written by the dashboard. "
-                 "Gitignored.\n")
-        yaml.safe_dump({"onprem": {"model": tag}}, fh, sort_keys=False)
-
-
 def onprem_state() -> dict:
-    cat = load_catalog()
-    try:
-        names = _installed_models()
-        online = True
-    except (urllib.error.URLError, OSError, ValueError, KeyError):
-        names, online = [], False
+    view = bots.state()
     sel = selected_model()
     models = []
-    for m in cat.get("models", []):
-        installed = any(_same_tag(m["id"], n) for n in names)
-        why = ""
-        if not m.get("license_ok"):
-            why = ("licence %s is not on the allowlist (%s)"
-                   % (m.get("license"), ", ".join(cat.get("license_allowlist") or [])))
-        elif not installed:
-            why = "not downloaded"
-        models.append(dict(m, installed=installed, selectable=not why,
-                           why=why, pull="ollama pull %s" % m["id"],
-                           pull_hf=("ollama pull %s" % m["huggingface"])
-                           if m.get("huggingface") else ""))
+    for m in view["models"]:
+        why = m["blocked"] or ("" if m["installed"] else "not downloaded")
+        models.append(dict(
+            m, why=why,
+            selectable=not why and "engineer" in (m.get("roles") or []),
+            pull_hf=("ollama pull %s" % m["huggingface"])
+            if m.get("huggingface") else ""))
     eff = effective_internet()
     return {
         "model": sel["id"],
         "model_name": sel.get("name", sel["id"]),
-        "ollama_online": online,
+        "model_stopped": sel.get("stopped", ""),
+        "ollama_online": view["ollama_online"],
         "models": models,
-        "labels": cat.get("labels", {}),
+        "labels": view["labels"],
+        "bots": view["bots"],
+        "gpu": view["gpu"],
+        "kv_cache": view["kv_cache"],
+        "origin": view["origin"],
+        "best_coding": view["best_coding"],
+        "limits": view["limits"],
+        "catalog_notes": view["catalog_notes"],
         "internet": eff["chosen"],
         "internet_effective": eff["mode"],
         "internet_why": eff["why"],
@@ -330,9 +300,11 @@ def _swap_model(old: str, new: str):
     node = CFG.nodes.get("onprem", {})
     url = node.get("endpoint", "http://localhost:11434") + "/api/generate"
     def post(model, keep):
+        # Load it with the on-prem bot's own options, or the first real
+        # request would reload it with different ones.
+        opts = dict(bots.effective("engineer")["options"], num_predict=1)
         body = json.dumps({"model": model, "prompt": "hi", "stream": False,
-                           "keep_alive": keep,
-                           "options": {"num_predict": 1}}).encode()
+                           "keep_alive": keep, "options": opts}).encode()
         try:
             urllib.request.urlopen(urllib.request.Request(
                 url, data=body, headers={"Content-Type": "application/json"}),
@@ -369,17 +341,18 @@ def set_onprem(data: dict, actor: str) -> dict:
     if want_model:
         entry = _catalog_entry(want_model)
         if not entry:
-            raise ValueError("model %r is not in models/catalog.yaml" % want_model)
-        if not entry.get("license_ok"):
-            raise ValueError("model %r has licence %s, which is not on the "
-                             "catalog's allowlist" % (want_model, entry.get("license")))
-        try:
-            names = _installed_models()
-        except (urllib.error.URLError, OSError, ValueError, KeyError):
+            raise ValueError("model %r is not in the catalog" % want_model)
+        if bots.installed() is None:
             raise ValueError("ollama is not reachable")
-        if not any(_same_tag(entry["id"], n) for n in names):
-            raise ValueError("model %r is not downloaded. Run: ollama pull %s"
-                             % (want_model, entry["id"]))
+        # Licence, origin, role, downloaded, RAM budget - one place.
+        ok, why = bots.check("engineer", entry)
+        if not ok:
+            if not entry.get("origin_ok"):
+                bus.notify("models.origin", "Model refused by the origin rule",
+                           "%s was not selected: %s." % (entry["id"], why),
+                           severity="warning", actor=actor, model=entry["id"])
+            raise ValueError("model %r cannot be selected: %s"
+                             % (want_model, why))
     if want_net:
         if want_net not in internet_modes():
             raise ValueError("unknown internet access %r" % want_net)
@@ -404,6 +377,8 @@ def set_onprem(data: dict, actor: str) -> dict:
             require_confirmation("enabling %s needs explicit confirmation"
                                  % defs[tid].get("label", tid))
 
+    if want_model:
+        bots.set_bot("engineer", {"model": entry["id"]})
     with _onprem_lock:
         old_model, old_net = _onprem["model"], _onprem["internet"]
         old_tog = dict(_onprem["toggles"])
@@ -415,7 +390,6 @@ def set_onprem(data: dict, actor: str) -> dict:
             _onprem["toggles"][tid] = bool(on)
 
     if want_model and not _same_tag(old_model or "", entry["id"]):
-        _persist_model(entry["id"])
         bus.notify("onprem.changed", "On-prem model changed",
                    "%s -> %s (%s). Changed by %s."
                    % (old_model, entry["id"], entry.get("vendor", ""), actor),
@@ -447,6 +421,105 @@ def set_onprem(data: dict, actor: str) -> dict:
     return onprem_state()
 
 
+def hardware_state() -> dict:
+    hw = dict(bots.hardware())
+    hw["ollama"] = dict(hw["ollama"], answering=bots.installed() is not None)
+    return hw
+
+
+def bots_state() -> dict:
+    return dict(bots.state(), hardware=hardware_state())
+
+
+def set_bots(data: dict, actor: str) -> dict:
+    """
+    Apply one change from the Settings menu: a bot's model or sliders, the
+    GPU switch, the K/V cache type, or the model-origin rule. Raises
+    ValueError / PermissionError with a reason to refuse.
+    """
+    change = json.dumps({k: v for k, v in data.items() if k != "confirm"},
+                        sort_keys=True)
+
+    if "origin_restrict" in data:
+        want = bool(data["origin_restrict"])
+        active = bots.origin_rule()
+        if active["lock"]:
+            bus.notify("models.origin", "Model-origin change refused",
+                       "The rule is locked by model_origin.lock in "
+                       "router/policy.yaml. A request to switch it %s was "
+                       "refused." % ("on" if want else "off"),
+                       severity="critical", actor=actor)
+            raise PermissionError("the model-origin rule is locked by "
+                                  "model_origin.lock in router/policy.yaml")
+        if not want and active["restrict"]:
+            # Lowering protection: a single-use, server-issued challenge
+            # bound to this exact change, never a client-sent `confirm: true`.
+            if not api_guard.CONFIRMATIONS.consume(data.get("confirm"), change):
+                raise api_guard.ConfirmationRequired(
+                    "switching off the %s-only rule lets every bot run models "
+                    "from any vendor" % "/".join(active["allow"]),
+                    api_guard.CONFIRMATIONS.issue(change))
+        new = bots.set_origin_restrict(want)
+        if new["restrict"] != active["restrict"]:
+            bus.notify("models.origin",
+                       "Model-origin rule switched %s"
+                       % ("ON" if new["restrict"] else "OFF"),
+                       "%s Changed by %s."
+                       % (origin.describe(new).capitalize(), actor),
+                       severity="info" if new["restrict"] else "critical",
+                       actor=actor, restrict=new["restrict"])
+
+    if "gpu" in data:
+        bots.set_gpu(bool(data["gpu"]))
+        bus.notify("onprem.changed", "GPU switched %s"
+                   % ("on" if data["gpu"] else "off"),
+                   "Every bot %s. Changed by %s."
+                   % ("may use the GPU" if data["gpu"]
+                      else "runs on the CPU only", actor),
+                   severity="info", actor=actor)
+
+    if "kv_cache" in data:
+        bots.set_kv_cache(data["kv_cache"])
+        bus.notify("onprem.changed", "K/V cache type: %s" % data["kv_cache"],
+                   "Saved by %s. It takes effect when Ollama is started with "
+                   "this setting." % actor, severity="info", actor=actor)
+
+    if data.get("bot"):
+        bot = data["bot"]
+        fields = {k: data[k] for k in ("model", "cores", "gpu_pct", "ram_gb",
+                                       "ctx") if k in data}
+        try:
+            result = bots.set_bot(bot, fields)
+        except ValueError as exc:
+            m = bots.entry(fields.get("model") or "")
+            if m is not None and not m.get("origin_ok"):
+                bus.notify("models.origin", "Model refused by the origin rule",
+                           "%s was not given to the %s: %s."
+                           % (m["id"], bot, m["origin_why"]),
+                           severity="warning", actor=actor, model=m["id"])
+            raise
+        before, after = result["before"], result["after"]
+        if before["model"] != after["model"]:
+            bus.notify("onprem.changed", "%s model changed" % bot.capitalize(),
+                       "%s -> %s. Changed by %s."
+                       % (before["model"], after["model"], actor),
+                       severity="info", actor=actor, bot=bot,
+                       model=after["model"])
+            if bot == "engineer" and after["model"]:
+                with _onprem_lock:
+                    _onprem["model"] = after["model"]
+                threading.Thread(target=_swap_model,
+                                 args=(before["model"], after["model"]),
+                                 daemon=True).start()
+        elif fields:
+            bus.notify("onprem.changed", "%s settings changed" % bot.capitalize(),
+                       "%s. Changed by %s."
+                       % (", ".join("%s=%s" % kv for kv in sorted(fields.items())),
+                          actor),
+                       severity="info", actor=actor, bot=bot)
+    return bots_state()
+
+
 # ---------------------------------------------------------------------------
 # Execution
 # ---------------------------------------------------------------------------
@@ -469,6 +542,19 @@ def execute(decision: dict, prompt: str, corpus_id: str):
                            decision["reason"], severity="info", task_id=task_id)
                 model = (_catalog_entry(decision.get("onprem_model") or "")
                          or selected_model())
+                # The rules that are in force NOW decide, not the ones that
+                # held when the task was staged.
+                ok, why = (bots.check("engineer", model) if model.get("id")
+                           else (False, model.get("stopped", "no model")))
+                if not ok:
+                    bus.notify("models.origin" if "origin" in why
+                               else "agent.error",
+                               "On-prem bot has no model it may run",
+                               "%s. Nothing was run. Choose a model under "
+                               "Settings." % why, severity="critical",
+                               task_id=task_id)
+                    raise RuntimeError("the on-prem bot has no model it may "
+                                       "run: %s" % why)
                 net = (decision.get("internet") or {}).get("mode", "off")
                 toggles = (decision.get("internet") or {}).get("toggles")
                 # no-external-network-io is enforced at the socket for this
@@ -479,7 +565,8 @@ def execute(decision: dict, prompt: str, corpus_id: str):
                 with no_net:
                     ollama_worker.run(prompt, CFG, task_id, staged_files=staged,
                                       corpus_id=corpus_id, model=model,
-                                      internet=net, toggles=toggles)
+                                      internet=net, toggles=toggles,
+                                      options=bots.options("engineer", model))
             else:
                 staged = decision.get("staged", {})
                 # Order matters: ask the guard before writing the receipt. An
@@ -633,16 +720,15 @@ class Handler(BaseHTTPRequestHandler):
                                     "unread": len(bus.notifications(True))})
 
         if p == "/api/org":
-            # The roster names the default engineer; the dashboard's picker
-            # overrides it per machine, and the chart shows what really runs.
-            org = ORG.status()
-            sel = selected_model()
-            for a in org.get("agents", []):
-                if a.get("id") == "engineer":
-                    a["model"] = sel["id"]
-                    if sel.get("weights_gb"):
-                        a["size_mb"] = int(sel["weights_gb"] * 1000)
-            return self._send(200, org)
+            # The roster names defaults; ai_paladin/nodes/bots.py decides
+            # what each bot really runs on, and the chart shows that.
+            return self._send(200, ORG.status())
+
+        if p == "/api/hardware":
+            return self._send(200, hardware_state())
+
+        if p == "/api/bots":
+            return self._send(200, bots_state())
 
         if p == "/api/metrics":
             return self._send(200, metrics.snapshot(CFG.policy.get("pricing", {})))
@@ -709,6 +795,22 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as exc:
                 return self._send(400, {"error": str(exc),
                                         "onprem": onprem_state()})
+
+        # --- bots: models, sliders, GPU, K/V cache, origin rule ----------
+        if p == "/api/bots":
+            try:
+                return self._send(200, set_bots(data, self._actor()))
+            except api_guard.ConfirmationRequired as exc:
+                return self._send(409, {"error": str(exc),
+                                        "confirm_challenge": exc.challenge,
+                                        "confirm_ttl_s": api_guard.CONFIRM_TTL_S,
+                                        "bots": bots_state()})
+            except PermissionError as exc:
+                return self._send(409, {"error": str(exc),
+                                        "bots": bots_state()})
+            except ValueError as exc:
+                return self._send(400, {"error": str(exc),
+                                        "bots": bots_state()})
 
         # --- dry run. No model touched, no socket opened. ----------------
         if p == "/api/classify":
@@ -840,10 +942,14 @@ def prewarm():
     """Keep the selected model resident. A cold load is 30s+ of dead air."""
     node = CFG.nodes.get("onprem", {})
     while True:
-        body = json.dumps({"model": selected_model()["id"], "prompt": "hi",
+        eff = bots.effective("engineer")
+        if not eff["model"]:
+            time.sleep(30)              # stopped: nothing to keep warm
+            continue
+        body = json.dumps({"model": eff["model"], "prompt": "hi",
                            "stream": False,
                            "keep_alive": node.get("keep_alive", "60m"),
-                           "options": {"num_predict": 1}}).encode()
+                           "options": dict(eff["options"], num_predict=1)}).encode()
         try:
             req = urllib.request.Request(
                 node.get("endpoint", "http://localhost:11434") + "/api/generate",
@@ -906,9 +1012,21 @@ def main():
     print("  " + "-" * 52)
     sel = selected_model()
     net = effective_internet()
-    print("  on-prem   %s (%s)" % (sel.get("name", sel["id"]), sel["id"]))
+    if sel["id"]:
+        print("  on-prem   %s (%s)" % (sel.get("name", sel["id"]), sel["id"]))
+    else:
+        print("  on-prem   STOPPED - %s" % sel.get("stopped", "no model"))
     print("            %s" % ("ONLINE" if health["online"] else
-                              "OFFLINE - start ollama"))
+                              "OFFLINE - start ollama, or run: ai-paladin setup"))
+    for bot in ("sentry", "clerk"):
+        eff = bots.effective(bot)
+        print("  %-9s %s" % (bot, eff["model"] if eff["model"]
+                             else "STOPPED - %s" % eff["stopped"]))
+    rule = bots.origin_rule()
+    print("  models    %s" % origin.describe(rule))
+    if rule["weakened"]:
+        print("            WEAKENED  the model-origin rule is switched off "
+              "(dashboard setting in local_models.yaml)")
     print("  internet  %s%s" % (net["mode"],
                                 "  (%s)" % net["why"] if net["why"] else ""))
     print("  BIG-AI    SIMULATED (no ANTHROPIC_API_KEY on this node)")
@@ -947,6 +1065,24 @@ def main():
                    "The keywords overlay removes shipped protection: %s."
                    % "; ".join(conf["weakened"]), severity="warning",
                    files=conf["files"])
+
+    if rule["weakened"]:
+        bus.notify("rules.weakened", "Model-origin rule is switched off",
+                   "policy.yaml restricts models to %s, and this machine's "
+                   "local_models.yaml switches that off. Any vendor's model "
+                   "can be selected." % ", ".join(rule["allow"]),
+                   severity="warning")
+    for bot in bots.BOTS:
+        eff = bots.effective(bot)
+        if eff["stopped"]:
+            bus.notify("models.origin" if "origin" in eff["stopped"]
+                       else "agent.error",
+                       "%s is stopped" % bot.capitalize(),
+                       "%s. %s" % (eff["stopped"],
+                                   "The keyword gate runs without it."
+                                   if bot != "engineer"
+                                   else "Choose a model under Settings."),
+                       severity="warning", bot=bot)
 
     threading.Thread(target=prewarm, daemon=True).start()
     bus.notify("routing.local", "AI-Paladin router online",

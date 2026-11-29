@@ -27,6 +27,7 @@ from ai_paladin.bus import notifications as bus
 from ai_paladin.router.rules import Match
 
 from ai_paladin import config_layers
+from ai_paladin.nodes import bots
 ENDPOINT = "http://localhost:11434"
 
 
@@ -103,30 +104,57 @@ class Subagent:
         self.id = spec["id"]
         self.role = spec["role"]
         self.tier = spec["tier"]
-        self.model = spec["model"]
         self.budget_ms = spec.get("budget_ms", 2000)
-        self.enabled = spec.get("enabled", True)
         self.available = None       # tri-state: None = not yet probed
+
+    # The roster names a default model. Which model a bot really runs on -
+    # or that it is stopped because no model passes the licence and origin
+    # rules - is decided in ai_paladin/nodes/bots.py, read fresh each time so
+    # a dashboard change applies to the next request.
+    def _eff(self) -> dict:
+        if self.id not in bots.BOTS:
+            return {"model": self.spec.get("model"), "entry": None,
+                    "stopped": "", "options": {}}
+        return bots.effective(self.id)
+
+    @property
+    def model(self) -> str:
+        return self._eff()["model"] or self.spec.get("model")
+
+    @property
+    def stopped(self) -> str:
+        """Why this bot has no usable model; '' if it has one."""
+        return self._eff()["stopped"]
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self.spec.get("enabled", True)) and not self.stopped
 
     def probe(self) -> bool:
         if not self.enabled or self.spec.get("backend") == "simulated":
             self.available = False
             return False
         try:
-            data = _post("/api/tags", {}, 3) if False else json.load(
+            data = json.load(
                 urllib.request.urlopen(ENDPOINT + "/api/tags", timeout=3))
             names = [m["name"] for m in data.get("models", [])]
-            self.available = self.model in names
+            self.available = bots.is_installed(self.model, names)
         except (urllib.error.URLError, OSError, ValueError, KeyError):
             self.available = False
         return self.available
 
     def status(self) -> dict:
+        eff = self._eff()
+        entry = eff.get("entry") or {}
+        size_mb = (int(entry["weights_gb"] * 1000) if entry.get("weights_gb")
+                   else self.spec.get("size_mb"))
         return {"id": self.id, "role": self.role, "tier": self.tier,
-                "model": self.model, "enabled": self.enabled,
+                "model": eff["model"] or self.spec.get("model"),
+                "enabled": self.enabled,
+                "stopped": eff["stopped"],
                 "available": self.available,
                 "budget_ms": self.budget_ms,
-                "size_mb": self.spec.get("size_mb"),
+                "size_mb": size_mb,
                 "description": (self.spec.get("description") or "").strip()}
 
 
@@ -141,20 +169,30 @@ class Sentry(Subagent):
 
     def __init__(self, spec):
         super().__init__(spec)
-        self.threshold = float(spec.get("threshold", 0.5))
         self.generic_threshold = float(spec.get("generic_overlap_threshold", 0.75))
         self._term_vecs = None
         self._term_sig = None
 
+    @property
+    def threshold(self) -> float:
+        # A threshold belongs to the embedding model it was measured for.
+        # bots.check() refuses a sentry model that has none recorded, so the
+        # roster's figure is only ever used for the roster's own model.
+        entry = self._eff().get("entry") or {}
+        return float(entry.get("sentry_threshold")
+                     or self.spec.get("threshold", 0.5))
+
     def _embed(self, texts, timeout_s):
-        d = _post("/api/embed",
-                  {"model": self.model, "input": texts, "keep_alive": "60m"},
-                  timeout_s)
-        return d["embeddings"]
+        eff = self._eff()
+        body = {"model": eff["model"], "input": texts, "keep_alive": "60m"}
+        if eff["options"]:
+            body["options"] = eff["options"]
+        return _post("/api/embed", body, timeout_s)["embeddings"]
 
     def warm(self, terms):
-        """Embed the protected-term list once. Cached against the term set."""
-        sig = tuple(terms)
+        """Embed the protected-term list once. Cached against the term set
+        and the model: vectors from one model mean nothing to another."""
+        sig = (self.model,) + tuple(terms)
         if self._term_sig == sig and self._term_vecs:
             return True
         if not self.probe():
@@ -237,19 +275,29 @@ class Clerk(Subagent):
         if not self.enabled or not self.probe():
             return {"type": "other", "by": "default", "ms": 0}
         started = time.time()
+        eff = self._eff()
+        body = {
+            "model": eff["model"],
+            "prompt": self.PROMPT % ("\n".join(self.TYPES), prompt),
+            "stream": False, "keep_alive": "60m",
+            # Per-request settings are the clerk's own; load-time options
+            # (cores, GPU, context) come from its bot settings and are shared
+            # with any other bot on the same model.
+            "options": dict(eff["options"], num_predict=24, temperature=0.0),
+        }
+        # A reasoning model (qwen3) with thinking enabled puts its
+        # chain-of-thought in a separate `thinking` field and leaves
+        # `response` empty until it finishes - which a 24-token budget never
+        # reaches, so every answer came back "other". Triage is a labelling
+        # job; it does not want deliberation. Only sent to models the
+        # catalog marks as able to think.
+        entry = eff.get("entry") or {}
+        if isinstance(entry.get("think"), str):
+            body["think"] = entry["think"]      # gpt-oss takes a level, not a boolean
+        elif "thinking" in (entry.get("capabilities") or []):
+            body["think"] = False
         try:
-            d = _post("/api/generate", {
-                "model": self.model,
-                "prompt": self.PROMPT % ("\n".join(self.TYPES), prompt),
-                "stream": False, "keep_alive": "60m",
-                # qwen3 is a reasoning model: with thinking enabled Ollama puts
-                # the chain-of-thought in a separate `thinking` field and leaves
-                # `response` empty until it finishes - which a 24-token budget
-                # never reaches, so every answer came back "other". Triage is a
-                # labelling job; it does not want deliberation.
-                "think": False,
-                "options": {"num_predict": 24, "temperature": 0.0},
-            }, self.budget_ms / 1000.0 * 3)
+            d = _post("/api/generate", body, self.budget_ms / 1000.0 * 3)
         except (urllib.error.URLError, OSError, ValueError, KeyError):
             return {"type": "other", "by": "unavailable", "ms": 0}
 
