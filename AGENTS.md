@@ -130,7 +130,7 @@ Concretely:
 |---|---|
 | A reusable runbook or procedure | `ai-paladin/docs/` - committed |
 | How to publish the pip package | `docs/RELEASING.md` (repo root, outside the package) - committed |
-| Logos and favicons | `assets/logo/` (repo root, outside the package) - committed. `cacherefresh-logo-*` and `favicon*` are the company logo; `ai-paladin-*-teal.gif` and `ai-paladin-favicon*` are the product logo, used by the README and the VS Code extension icon |
+| Logos and favicons | `assets/logo/` (repo root, outside the package) - committed. `cacherefresh-logo-*` is the company logo, and the favicons (`favicon*`) are made from it; `ai-paladin-*-teal.gif` is the product logo, used by the README and the VS Code extension icon |
 | Design intent, roadmap, honest limits | `ai-paladin/docs/ROADMAP.md` - committed |
 | What a module does and why | its own `README.md` - committed |
 | This session's staging notes, todo, layout | `TEMPORARY/TEMP_NOTES.md` - ignored |
