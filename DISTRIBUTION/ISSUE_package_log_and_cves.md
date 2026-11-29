@@ -20,6 +20,16 @@ Planned for v0.5.0, after v0.4.0 is merged. Full design and limits:
   dashboard toggle. Queries OSV.dev for the package versions it knows
   about; runs at start, on change and on a Scan now button, not as a live
   feed. Refused in the sovereign posture.
+- **Install guard**: a toggle, **block** by default, with a drop-down for
+  the highest severity an install may carry and still go ahead (always
+  logged). In block mode, an AI agent's install command, or an on-prem edit
+  adding a dependency, is refused when the named version is over that
+  level. Switching to log-only or raising the level needs a confirmation
+  and is reported as WEAKENED.
+- **Colours**: the guard toggle has a blue border when on (protected) and a
+  red border when off (vulnerable); green means active. The drop-down's
+  levels run red (critical), orange, amber, yellow, blue (none allowed).
+  Every colour comes with words.
 - **Top bar**: the highest open CVSS score, for example `CVE 9.1 critical`.
   Fix or accept the 9 and it shows the next one down.
 - **Vulnerabilities panel**: a third fold-away menu listing findings worst
@@ -34,6 +44,8 @@ Planned for v0.5.0, after v0.4.0 is merged. Full design and limits:
 - See packages a person installs by hand in a terminal.
 - Prove what was installed from the command alone (resolved versions come
   from lockfiles afterwards).
+- Block a person installing by hand, or judge an install with no version
+  pinned before it runs (those are scanned afterwards and flagged).
 - Find flaws in your own code, or call anything "safe".
 - Install, upgrade or remove anything by itself.
 
@@ -48,8 +60,13 @@ Planned for v0.5.0, after v0.4.0 is merged. Full design and limits:
 - [ ] 6. `vulnerability_scan` setting in `policy.yaml` (gate change)
 - [ ] 7. Scanner: inventory, OSV query, cache, sealed refusal, scores
 - [ ] 8. Accepting a finding, with a reason, audited
+- [ ] 8a. Install guard: policy setting, router check, hook and edit
+      refusal (gate change)
+- [ ] 8b. Weakening the guard needs a confirmation; reported WEAKENED
+- [ ] 8c. Over-limit versions found after the fact are flagged
 - [ ] 9. API endpoints
 - [ ] 10. Dashboard chip, panel, toggle
+- [ ] 10a. Guard toggle (blue / red border), severity drop-down, legend
 - [ ] 11. Explore solutions dialog
 - [ ] 12. Suggest hardening
 - [ ] 13. Extension status bar shows the highest score
@@ -61,6 +78,10 @@ Planned for v0.5.0, after v0.4.0 is merged. Full design and limits:
 1. Scan the package log, the project folder and AI-Paladin's own
    environment by default?
 2. Is sending package names and versions to OSV.dev acceptable by default?
-3. Should the hook ever block a known-critical install, or only log it?
-4. Scan system packages (apt, dnf), or only log them for now?
-5. Offline vulnerability database for sovereign nodes: now or later?
+3. Decided: the guard is a toggle, default block. Open: which severity it
+   allows by default (recommended: medium, so 7.0 and up is blocked).
+4. When the guard cannot get an answer (sealed, offline, timeout): refuse
+   the install, or allow and log it as not checked?
+5. A finding with no CVSS score: over the limit, or under it?
+6. Scan system packages (apt, dnf), or only log them for now?
+7. Offline vulnerability database for sovereign nodes: now or later?

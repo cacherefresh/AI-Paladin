@@ -821,6 +821,13 @@ Stated first, because this feature is easy to overstate:
   (OSV.dev) unless an offline database is used. That is egress, so it is
   refused in the sovereign posture, and names matching a protected keyword
   are never sent.
+- **The install guard blocks on the route AI-Paladin controls, and only
+  there.** It refuses an AI agent's install command, or an on-prem edit
+  that adds a dependency, when the named version has a known vulnerability
+  above the allowed level. It does not stop a person in a terminal, and it
+  rides on the hook, which is a guardrail and not a security boundary
+  (section 9). A command with no version pinned cannot be judged before it
+  runs; see "Install guard" below.
 - **"Suggest hardening" is advice from the on-prem model.** It proposes; a
   person reviews and applies. It never installs, upgrades or removes
   anything itself.
@@ -863,6 +870,66 @@ it for this machine. It is not a protection gate (switching it off loses
 information, it does not let data out), so no confirmation; the change is
 audited. Sealed posture: no query is sent, the panel shows the last result
 with its date and says why it is not fresh.
+
+**Install guard (decision, Rob, 2026-11-29: a toggle, default block).**
+Two settings under `vulnerability_scan.install_guard` in
+`router/policy.yaml`, both on the dashboard:
+
+| Setting | Values | Default |
+|---|---|---|
+| `mode` | `block` or `log-only` | `block` |
+| `max_allowed` | the highest severity an install may carry and still go ahead: `none`, `low`, `medium`, `high`, `critical` | to be confirmed (question 3) |
+
+How it decides, for each package in an install command or a proposed
+dependency change:
+
+1. The package and its outcome are always written to `packages.jsonl`,
+   whatever the mode.
+2. The hook asks the router (loopback) what is known about that name and
+   version. The router answers from `vulns.json`, querying OSV.dev for a
+   version it has not seen (short timeout; no query when sealed).
+3. The highest score found is compared with `max_allowed`. At or below it:
+   allowed, logged with the score. Above it: in `block` mode the command
+   is refused with the CVE, the score and the fixed version in the reason;
+   in `log-only` mode it goes ahead and is logged as `over-limit`, with a
+   warning notification.
+
+So `max_allowed: medium` lets through anything scoring up to 6.9 (still
+logged) and blocks 7.0 and above. `none` blocks any version with a known
+vulnerability. `critical` blocks nothing, and is treated as a weakening
+like `log-only`.
+
+What it cannot judge beforehand, said plainly in the panel:
+
+- **No version pinned** (`pip install requests`): the version is chosen by
+  the package manager at run time. The command is allowed and logged as
+  `unresolved`; once the resolved version is read back (todo step 3) it is
+  scanned, and an over-limit result raises a critical notification and
+  appears in the panel. It is already installed by then.
+- **Packages pulled in by other packages**: same, found after the fact.
+- **No answer** (sealed, offline, the router not running, a timeout):
+  question 4 below.
+
+Changing `mode` to `log-only`, or raising `max_allowed`, reduces
+protection: it needs the server-issued confirmation, is audited, and is
+reported at start-up as WEAKENED, like switching off the model-origin
+rule. `lock: true` in `policy.yaml` removes the dashboard controls.
+Tightening needs no confirmation.
+
+**Colours of the controls.** One legend across the dashboard, and each
+colour always comes with words, never alone:
+
+| Colour | Means | Used for |
+|---|---|---|
+| Green | active, working | a scan that ran, a bot that is running |
+| Blue | protected, the shield | the guard toggle when it is on (`block`): blue border, "Blocking" |
+| Red | vulnerable | the guard toggle when it is off (`log-only`): red border, "Log only - installs are not blocked" |
+
+The `max_allowed` drop-down colours each choice by what it lets in, worst
+first: `critical` red, `high` orange, `medium` amber, `low` yellow, `none`
+blue (nothing known is allowed: the most protected). The closed drop-down
+takes the border colour of the selected level, and the score bands in the
+panel and on the top-bar chip use the same red / orange / amber / yellow.
 
 **Severity.** Each finding carries its CVSS base score (0.0 to 10.0) and
 band (low / medium / high / critical) from the database record. Where a
@@ -939,11 +1006,29 @@ gate file or the hook and need Rob's review.
       band, "unscored". Tests stand in for the network.
 - [ ] 8. Accepting a finding: `POST /api/vulns/accept` with a reason,
       audited, reported at start-up; undo.
+- [ ] 8a. **(gate)** Install guard: `install_guard` (`mode`,
+      `max_allowed`, `lock`) in `policy.yaml`; `POST /api/vulns/check` on
+      the router; the hook asks it for each package in an install command
+      and refuses over-limit versions in `block` mode; the same check for
+      a dependency added by a reviewed edit (`edits#vulnerable-dependency`).
+      Every decision logged. Tests: each `max_allowed` level against scores
+      on both sides of the line, `log-only`, unpinned, unscored, no answer.
+- [ ] 8b. Weakening the guard (to `log-only`, or a higher `max_allowed`)
+      needs the confirmation challenge, is audited, and is reported
+      WEAKENED at start-up; `lock` removes the controls.
+- [ ] 8c. Over-limit versions found after the fact (unpinned installs,
+      packages pulled in by others): critical notification and a marked
+      row in the panel.
 - [ ] 9. API: `GET /api/vulns`, `POST /api/vulns/scan`,
       `GET /api/packages`.
 - [ ] 10. Dashboard: the top-bar chip; the Vulnerabilities fold-away panel
       with links; the scan toggle in Settings; state remembered like the
       other two menus. VS Code side bar: the chip only.
+- [ ] 10a. Dashboard, install guard: the block / log-only toggle with a
+      blue border and "Blocking" when on, a red border and "Log only" when
+      off; the `max_allowed` drop-down with its choices coloured red,
+      orange, amber, yellow, blue; the colour legend; every colour paired
+      with text and checked for contrast.
 - [ ] 11. **Explore solutions** dialog: the record, then the optional
       on-prem explanation.
 - [ ] 12. **Suggest hardening**: the on-prem prompt, the reviewed edit for
@@ -966,13 +1051,23 @@ gate file or the hook and need Rob's review.
    when sealed, protected-keyword names withheld, and a line in the panel
    saying what is sent and where. Is that acceptable for the customers you
    have in mind, or should the default be off for regulated installs?
-3. **Should the hook ever block an install** of a package version with a
-   known critical vulnerability, or only log it? Recommended: log only in
-   v0.5.0; blocking is a policy decision with false-positive cost.
-4. **System packages** (`apt`, `dnf`): log them, yes. Scan them? OSV covers
+3. **The default for `max_allowed`.** Decided: the guard has a toggle and
+   defaults to `block`. Still open: which level it allows by default.
+   Recommended: `medium` (blocks high and critical, 7.0 and up). `high`
+   blocks only critical and interrupts less; `none` blocks any known
+   vulnerability and will stop a lot of ordinary installs.
+4. **When the guard cannot get an answer** (sealed, offline, router not
+   running, a timeout), in `block` mode: refuse the install, or allow it
+   and log it as `not checked` with a warning? Recommended: allow and log,
+   with a setting (`on_unknown: block`) for teams that want it strict.
+   Refusing by default would stop every install whenever OSV.dev is slow.
+5. **Unscored findings** (a record with no CVSS score): treat as over the
+   limit, or as under it? Recommended: over the limit unless `max_allowed`
+   is `critical`, since an unscored record is still a known vulnerability.
+6. **System packages** (`apt`, `dnf`): log them, yes. Scan them? OSV covers
    Debian and Ubuntu, but matching installed system packages is a larger
    job. Recommended: log now, scan later.
-5. **Offline database** for sovereign nodes (import an OSV export by hand).
+7. **Offline database** for sovereign nodes (import an OSV export by hand).
    Recommended: a follow-up, noted here, not in v0.5.0.
 
 ---

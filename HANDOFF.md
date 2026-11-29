@@ -250,8 +250,9 @@ not new code, unless it fails.
 Not started, and not to start until `feature/v0.4.0` is merged. The
 plan and its todo list are `ai-paladin/docs/ROADMAP.md` section 10, on
 branch `feature/package-log-and-cve-panel` (cut from `feature/v0.4.0`;
-it holds the plan only). Step 0 is Rob answering the five open
-questions at the end of that section. The matching GitHub issue text
+it holds the plan only). Step 0 is Rob answering the open questions
+at the end of that section. Decided so far (2026-11-29): the install
+guard is a toggle that defaults to block. The matching GitHub issue text
 is `DISTRIBUTION/ISSUE_package_log_and_cves.md`; Rob files it.
 
 ### (f) Ubuntu PPA
