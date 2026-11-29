@@ -75,13 +75,43 @@ Rulesets on the repository (read from GitHub on 2026-11-29):
 So:
 
 - Only someone on the bypass list (Rob) can merge into `sanctuary`,
-  `development` or a release branch, or delete one. A bot opens pull
-  requests and stops there.
+  `development` or a release branch. A bot opens pull requests and
+  stops there. The bypass list is also exempt from the deletion rule;
+  see "Deleting branches after a merge" below.
 - Only Rob creates release branches, and nobody deletes them.
 - A release tag, once pushed, stays exactly where it is. That protects
   what was published, and the logo links below.
 - `feature/...` and `bugfix/...` branches are unprotected working
   branches.
+
+## Deleting branches after a merge: by hand, feature and bugfix only
+
+The repository setting **"Automatically delete head branches"**
+(Settings → General → Pull Requests) must stay **off**. It cannot tell
+branches apart: it deletes the source branch of every merged pull
+request. On 2026-11-29 it deleted `development` when `development` was
+merged into `sanctuary`, and it would delete each `release/vX.Y.Z` the
+same way, which must never happen.
+
+After merging a pull request:
+
+| The pull request came from | Then |
+|---|---|
+| `feature/...` or `bugfix/...` | Click **Delete branch** on the merged pull request |
+| `development`, `release/vX.Y.Z`, `sanctuary`, or anything else | Leave it. Do not click Delete branch |
+
+Agents never delete branches; this is Rob's click.
+
+**Why the ruleset did not stop it.** "protect sanctuary" restricts
+deletion of `development`, yet the branch was deleted. A ruleset's
+bypass list is exempt from all of that ruleset's rules, deletion
+included, and the automatic delete runs as the person who merged. So
+for someone on the bypass list, a deletion rule is not a guard. To make
+`development` and release branches undeletable even by an
+administrator, a separate ruleset with only the deletion rule and an
+**empty bypass list** is needed (or the bypass set to "for pull
+requests only"; check on GitHub that this blocks the delete before
+relying on it).
 
 The Release workflow adds two checks of its own:
 

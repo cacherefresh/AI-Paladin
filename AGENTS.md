@@ -98,6 +98,12 @@ branches, merges, runs workflows and publishes.
   force-updated. Never try to retag a version; the next release is a
   new `VERSION`.
 
+Agents never delete branches. After a merge, Rob deletes `feature/...`
+and `bugfix/...` branches by hand; `development`, `sanctuary` and
+release branches are never deleted. GitHub's "Automatically delete
+head branches" setting stays off (it deleted `development` once). See
+`DEVELOPER_NOTES.md`.
+
 Do not work around a ruleset (for example by asking for a bypass, or
 by recreating a branch under another name). If a step needs a
 protected branch changed, open the pull request and tell Rob.
