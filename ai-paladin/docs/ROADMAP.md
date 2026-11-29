@@ -858,11 +858,61 @@ the answer in `vulns.json` in the log folder. It runs when the router
 starts, when the package list changes, and on a **Scan now** button; never
 more than once an hour by itself. Not a live feed.
 
-What is scanned (each one a setting):
+What is scanned. Each scope is its own switch under
+`vulnerability_scan.scopes`, on the dashboard beside the main scan toggle,
+and all are on by default (decision, Rob, 2026-11-29):
 
-- packages in the package log that have a resolved version;
-- manifests and lockfiles in the registered project folder;
-- AI-Paladin's own Python environment, and the installed Ollama version.
+| Scope | Setting | Default |
+|---|---|---|
+| Packages in the package log that have a resolved version | `package_log` | on |
+| Manifests and lockfiles in the registered project folder | `project` | on |
+| AI-Paladin's own Python environment, and the installed Ollama version | `own_environment` | on |
+| System packages (below) | `system_packages.scan` | on |
+
+A scope that is switched off is not read and nothing about it is sent.
+Switching a scope off is audited; it reduces what is known rather than
+what is protected, so it needs no confirmation, but the panel and the
+start-up report say which scopes are off.
+
+**Nothing leaves in the sovereign posture (decision, Rob, 2026-11-29).**
+When the sovereign posture is armed or pinned, the vulnerability scan
+sends nothing to anyone: no package names, no versions, no query of any
+kind, for every scope. This is checked in code before a query is built,
+and the egress guard would refuse the connection in any case. In that
+posture:
+
+- the panel shows the last results it has, with their date, and says
+  "sovereign: not refreshed";
+- the top-bar chip shows the last known score marked as stale, or
+  `CVE not scanned` if there has never been a scan;
+- the install guard answers from what is already stored and never looks
+  anything up (what it does with a version it has no record for is
+  question 4);
+- "Explore solutions" and "Suggest hardening" still work, from stored
+  records and the on-prem model, which is on this machine.
+
+The scope of that promise, to be stated wherever it is described: it
+covers what AI-Paladin's router sends. An AI agent's own `pip install` or
+`apt install` reaches the internet from outside the router's process; in
+the sovereign posture that is the host firewall's job (section 5).
+
+A team that never wants names sent, in any posture, switches the scan off
+(`vulnerability_scan.enabled: false`, lockable in `policy.yaml`). The
+offline database (question 6) is how such a node would still get results.
+
+**README note (required, lands with the feature in todo step 14).** The
+README section on the scan must carry this, in these or equivalent words:
+
+> **What the vulnerability scan sends, and when it sends nothing.** To
+> look up known vulnerabilities, AI-Paladin sends package names, versions
+> and the ecosystem or distribution release to OSV.dev. It sends nothing
+> else: no file contents, no paths, no project name, and no package whose
+> name matches a protected keyword. It is on by default and each scope
+> (package log, project folder, AI-Paladin's own environment, system
+> packages) has its own switch. **In the sovereign posture it sends
+> nothing to anyone**, and shows the last results it has, marked as not
+> refreshed. To never send anything, switch the scan off in Settings or
+> set `vulnerability_scan.enabled: false` in `policy.yaml`.
 
 **The switch.** `vulnerability_scan` in `router/policy.yaml`: `enabled:
 true` by default, `source: osv`, `lock: false`. A dashboard toggle changes
@@ -1146,7 +1196,13 @@ gate file or the hook and need Rob's review.
       drop-down; the two-part top-bar chip.
 - [ ] 13f. Suggest hardening for system packages: the administrator's
       command as text with Copy; reboot and subscription notes.
-- [ ] 14. Docs: README, AGENTS.md (what the log covers and does not; scan
+- [ ] 7a. Scope switches (`scopes.package_log`, `scopes.project`,
+      `scopes.own_environment`): an off scope is not read and not sent;
+      the panel and start-up report list which are off. A test that, with
+      the sovereign posture armed, no query is built for any scope and the
+      stored results are served marked stale.
+- [ ] 14. Docs: README (including the required note on what the scan
+      sends and that it sends nothing in the sovereign posture), AGENTS.md (what the log covers and does not; scan
       is egress; advice is advice), manual slides, CHANGELOG, HANDOFF.
       Version 0.5.0.
 - [ ] 15. Live check on a project with a known-vulnerable pinned
@@ -1155,14 +1211,13 @@ gate file or the hook and need Rob's review.
 
 ### Open questions for Rob
 
-1. **What to scan by default.** Decided for system packages: scanned, as
-   their own scope. For the rest, recommended: all three (the package log,
-   the registered project folder, AI-Paladin's own environment). The
-   project folder is where most findings will be.
-2. **Sending names to OSV.dev.** Recommended: on by default as asked, off
-   when sealed, protected-keyword names withheld, and a line in the panel
-   saying what is sent and where. Is that acceptable for the customers you
-   have in mind, or should the default be off for regulated installs?
+1. **What to scan by default. Decided (Rob, 2026-11-29):** all three
+   project scopes - the package log, the registered project folder, and
+   AI-Paladin's own environment - each on by default and each with its
+   own switch. System packages are a fourth scope with its own switch.
+2. **Sending names to OSV.dev. Decided (Rob, 2026-11-29):** on by default,
+   switchable off, and in the sovereign posture nothing is sent anywhere.
+   See "Nothing leaves in the sovereign posture" above.
 3. **The default for `max_allowed`.** Decided: the guard has a toggle and
    defaults to `block`. Still open: which level it allows by default.
    Recommended: `medium` (blocks high and critical, 7.0 and up). `high`

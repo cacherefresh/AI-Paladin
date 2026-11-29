@@ -253,7 +253,9 @@ branch `feature/package-log-and-cve-panel` (cut from `feature/v0.4.0`;
 it holds the plan only). Step 0 is Rob answering the open questions
 at the end of that section. Decided so far (2026-11-29): the install
 guard is a toggle that defaults to block, and system packages get
-the same treatment as their own scope. The matching GitHub issue text
+the same treatment as their own scope; the three project scopes
+are scanned by default, each switchable; the scan is on by default and
+sends nothing in the sovereign posture, with a README note required. The matching GitHub issue text
 is `DISTRIBUTION/ISSUE_package_log_and_cves.md`; Rob files it.
 
 ### (f) Ubuntu PPA

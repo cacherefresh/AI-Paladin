@@ -68,6 +68,7 @@ Planned for v0.5.0, after v0.4.0 is merged. Full design and limits:
 - [ ] 5. Setup downloads in the package log
 - [ ] 6. `vulnerability_scan` setting in `policy.yaml` (gate change)
 - [ ] 7. Scanner: inventory, OSV query, cache, sealed refusal, scores
+- [ ] 7a. Per-scope switches; nothing sent when sovereign (tested)
 - [ ] 8. Accepting a finding, with a reason, audited
 - [ ] 8a. Install guard: policy setting, router check, hook and edit
       refusal (gate change)
@@ -92,9 +93,11 @@ Planned for v0.5.0, after v0.4.0 is merged. Full design and limits:
 
 ## Open questions
 
-1. Scan the package log, the project folder and AI-Paladin's own
-   environment by default?
-2. Is sending package names and versions to OSV.dev acceptable by default?
+1. Decided: scan the package log, the project folder and AI-Paladin's own
+   environment by default, each with its own switch.
+2. Decided: sending package names and versions to OSV.dev is on by
+   default and switchable; in the sovereign posture nothing is sent to
+   anyone. The README must say so.
 3. Decided: the guard is a toggle, default block. Open: which severity it
    allows by default (recommended: medium, so 7.0 and up is blocked).
 4. When the guard cannot get an answer (sealed, offline, timeout): refuse
