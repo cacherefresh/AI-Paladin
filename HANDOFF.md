@@ -283,33 +283,37 @@ ai-paladin-hook --install --user     # if it was installed for every project
 ai-paladin-hook --status
 ```
 
-### (i) Production PyPI release
+### (i) Release v0.4.0: TestPyPI, then sanctuary, then PyPI
 
-This step is gated. Before merging `development` into `sanctuary`,
-Rob publishes the current development build to TestPyPI (0.3.0 is
-already there; if a redo is needed, use `prerelease=rc1`) and
-installs it on a separate, clean Ubuntu machine with Python:
+0.3.0 is on TestPyPI and on production PyPI (tag `v0.3.0`). The
+publishers and the `testpypi` / `pypi` environments work. Steps are
+in `docs/RELEASING.md`; this is the order for 0.4.0, and who does
+each step.
 
-```bash
-python3 -m venv ~/paladin-test && source ~/paladin-test/bin/activate
-pip install -i https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/ ai-paladin==0.3.0
-ai-paladin --version
-ai-paladin --help
-ai-paladin-hook --status
-```
+| # | Step | Who |
+|---|---|---|
+| 1 | Push `feature/v0.4.0` (all commits) | Rob |
+| 2 | Open the PR `feature/v0.4.0` into `development`. Label `v0.4.0 release target`; first line of the description `Release target: v0.4.0`. Summarise from `CHANGELOG.md` 0.4.0, list the two gate changes for review (`router/policy.yaml` `model_origin` and topics; `security/policies/commands.yaml` blocks on `ai-paladin setup` and `ollama pull`), and the open checks in (e2). | Grok bot (or Rob) |
+| 3 | CI green; review; merge into `development` | Rob |
+| 4 | Actions > Release > Run workflow, from `development`, target `testpypi`, prerelease blank | Rob (the bot cannot start workflows) |
+| 5 | On the clean Ubuntu box: `pip install -i https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/ ai-paladin==0.4.0`, then the smoke tests in `docs/RELEASING.md` step 3, plus the (e2) items 3 and 4 (setup window, real Ollama install, the extension's Install and Start) | Rob |
+| 6 | If step 5 fails: fix on a `bugfix/` branch into `development` (label `v0.4.0 release target`), redo step 4 with `prerelease=rc1` | Grok bot fixes; Rob merges and runs |
+| 7 | Open the promotion PR `development` into `sanctuary`, label `v0.4.0 release target` | Grok bot (or Rob) |
+| 8 | Merge with a merge commit (not squash or rebase) | Rob |
+| 9 | On sanctuary: `git tag v0.4.0 && git push origin v0.4.0`; approve the `pypi` environment in Actions | Rob |
+| 10 | Check: `pip install ai-paladin==0.4.0` from PyPI in a clean venv; the project page shows the logo (it is loaded from sanctuary, so it appears only after step 8) | Rob |
+| 11 | VS Code Marketplace: `npx @vscode/vsce publish` with a short-lived Marketplace PAT, after step 9 (the extension's Install button installs from PyPI, so the package must be there first) | Rob |
 
-Only after that smoke test passes may `development` be promoted
-into `sanctuary` (merge commit). Then, after the `pypi` Trusted
-Publisher is registered (a PyPI account with 2FA, then a pending
-publisher with environment `pypi`), Rob publishes 0.3.0 from
-sanctuary by pushing a `v0.3.0` tag. The Release workflow waits
-for his approval on the `pypi` environment. Merging to sanctuary
-does not publish; only the tag does. Steps are in
-`docs/RELEASING.md`. Do not pass `prerelease` on a tag.
+Two things to watch:
 
-[PR #18](https://github.com/cacherefresh/AI-Paladin/pull/18) is the
-open promotion PR. It will pick up this documentation once the
-docs land on `development`.
+- **The licence identifier.** 0.4.0 is the first upload with
+  `License-Expression: FSL-1.1-ALv2`. It is on the SPDX list and the
+  local build accepts it, but TestPyPI is the first place PyPI's own
+  check runs. If step 4 is rejected for the licence, stop and tell
+  Rob; do not change the licence to get past it.
+- **No second upload of a version.** A TestPyPI redo uses
+  `prerelease=rc1`, never a `VERSION` change. Do not pass
+  `prerelease` on a tag.
 
 ## How to run the tests
 
