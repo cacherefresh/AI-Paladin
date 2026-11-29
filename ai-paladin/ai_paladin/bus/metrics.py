@@ -158,6 +158,41 @@ def record_pull(model: str, outcome: str, size_gb: float = 0.0,
     _append(rec)
 
 
+def record_kv(model: str, kv_type: str, ctx: int, size_bytes: int,
+              size_vram: int = 0):
+    """
+    A loaded model's real memory, as Ollama reports it, under the K/V cache
+    type its process was started with. Appended only when the figure for
+    (model, type, context) changes. ai_paladin/server/kvstats.py reads these
+    back to show a measured saving.
+    """
+    _append({"ts": datetime.now(timezone.utc).isoformat(), "kind": "kv",
+             "model": model, "kv_type": kv_type, "ctx": int(ctx),
+             "size_bytes": int(size_bytes), "size_vram": int(size_vram)})
+
+
+def files() -> list:
+    """The audit files on disk, for the Metrics menu."""
+    out = []
+    for name, what in (("metrics.jsonl", "routing decisions, token use, "
+                        "egress, web calls, model downloads, K/V readings"),
+                       ("events.jsonl", "everything the console shows"),
+                       ("notifications.jsonl", "the notification screen"),
+                       ("hooks.jsonl", "Claude Code hook decisions"),
+                       ("ollama.log", "the Ollama AI-Paladin started itself")):
+        path = log_file(name)
+        try:
+            st = os.stat(path)
+            out.append({"name": name, "path": path, "what": what,
+                        "exists": True, "bytes": st.st_size,
+                        "modified": datetime.fromtimestamp(
+                            st.st_mtime, timezone.utc).isoformat()})
+        except OSError:
+            out.append({"name": name, "path": path, "what": what,
+                        "exists": False, "bytes": 0, "modified": None})
+    return out
+
+
 def record_block():
     with _lock:
         _M["egress_blocked"] += 1

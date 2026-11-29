@@ -52,6 +52,7 @@ from ai_paladin.security import egress_guard
 from ai_paladin.server import api_guard
 from ai_paladin.server import downloads
 from ai_paladin.server import hwprobe
+from ai_paladin.server import kvstats
 from ai_paladin.router.classifier import CORPORA, Config, list_corpus_files
 
 from ai_paladin import __version__, config_layers
@@ -435,6 +436,7 @@ def hardware_state() -> dict:
 
 def bots_state() -> dict:
     return dict(bots.state(), hardware=hardware_state(),
+                kv=kvstats.state(),
                 pulls=downloads.state(),
                 custom_file=bots.custom_path(),
                 settings_file=bots.settings_path())
@@ -746,7 +748,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, bots_state())
 
         if p == "/api/metrics":
-            return self._send(200, metrics.snapshot(CFG.policy.get("pricing", {})))
+            snap = metrics.snapshot(CFG.policy.get("pricing", {}))
+            snap["files"] = metrics.files()
+            snap["log_dir"] = LOG_DIR
+            snap["kv"] = kvstats.state()
+            return self._send(200, snap)
 
         if p == "/api/posture":
             return self._send(200, posture_state())
