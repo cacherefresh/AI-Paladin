@@ -15,28 +15,43 @@ A `workflow_dispatch` workflow must exist on the default branch
 start it from another branch. That is why
 [PR #13](https://github.com/cacherefresh/AI-Paladin/pull/13) put
 `release.yml` on sanctuary. Once it is there, you can run it from
-`development` or `sanctuary`; the run uses the workflow file and the
-code from the branch you select. The file is inert on sanctuary
+another branch; the run uses the workflow file and the code from the
+branch you select. TestPyPI publishes only from a release branch
+(`release/vX.Y.Z`) or `sanctuary`. The file is inert on sanctuary
 until someone starts it by hand or pushes a `v*` tag.
 
 The Lead Engineer GitHub App deliberately has no permission to
 start workflow runs, so only Rob starts a release. Use the Actions
 tab: **Release** > **Run workflow** > set "Use workflow from" to
-`development` or `sanctuary` > set target to `testpypi` > leave
+the release branch (`release/vX.Y.Z`) > set target to `testpypi` > leave
 prerelease blank unless this is a redo > **Run workflow**.
 
 ## Release gate
 
-Before any merge of `development` into `sanctuary`, the current
-`development` build must be published to TestPyPI and installed on a
-separate, clean Ubuntu machine with Python (not the development
-machine), then smoke-tested there. This is a standing rule as of
-2026-11-28.
+From v0.4.0, a release goes through a **release branch**,
+`release/vX.Y.Z`, cut from `development` (decided 2026-11-29). Before
+it is merged into `sanctuary`, its build must be published to
+TestPyPI and installed on a separate, clean Ubuntu machine with
+Python (not the development machine), then smoke-tested there. This
+is a standing rule as of 2026-11-28.
 
 Numbered order:
 
-1. Publish the current `development` build to TestPyPI (dispatch the
-   Release workflow with target `testpypi`, as described below).
+0. When the version's work is in `development` (and `VERSION` says
+   that version), cut the release branch and push it:
+
+   ```bash
+   git switch development && git pull
+   git switch -c release/v0.4.0
+   git push -u origin release/v0.4.0
+   ```
+
+   The name must be `release/v` plus the `VERSION` file; the workflow
+   refuses anything else. `development` is now free for the next
+   version.
+1. Publish the release branch to TestPyPI (dispatch the Release
+   workflow from `release/vX.Y.Z` with target `testpypi`, as
+   described below).
 2. On a separate, clean Ubuntu machine with Python (not the machine
    you develop on), create a virtual environment and install that
    build:
@@ -81,22 +96,35 @@ Numbered order:
    usage and exit 0. `ai-paladin-hook --status` should run and exit
    0 (it may say the hook is not installed, which is expected in a
    clean venv).
-4. Only after that clean-box test passes may `development` be
-   promoted into `sanctuary`. Use a merge commit, not squash or
-   rebase, so the two branches stay in step.
+4. Only after that clean-box test passes may the release branch be
+   promoted into `sanctuary`: a PR from `release/vX.Y.Z` into
+   `sanctuary`, merged with a merge commit, not squash or rebase.
 5. After the promotion, tag `v<VERSION>` on sanctuary (for example
-   `v0.3.0`) and push the tag. That is what starts the production
+   `v0.4.0`) and push the tag. That is what starts the production
    PyPI release. Rob then approves the `pypi` environment in the
    Actions UI.
+6. Bring the release back into `development` and tidy up:
 
-Merging `development` into `sanctuary` does not publish anything.
+   ```bash
+   git switch development && git pull
+   git merge --no-ff origin/sanctuary
+   git push origin development
+   git push origin --delete release/v0.4.0
+   ```
+
+   The `v0.4.0` tag keeps the released code; the branch is no longer
+   needed.
+
+Merging a release branch into `sanctuary` does not publish anything.
 Only the `v*` tag starts the production upload, and only after Rob
 approves the `pypi` environment.
 
 If the clean-box test fails, do not promote. Fix the problem on a
-`bugfix/` branch into `development`, then redo the TestPyPI upload
-with `prerelease=rc1` (or the next unused pre-release). TestPyPI
-rejects a second upload of the same version.
+`bugfix/` branch cut from the release branch, with a PR into
+`release/vX.Y.Z`; merge the release branch back into `development`
+so the fix is kept; then redo the TestPyPI upload from the release
+branch with `prerelease=rc1` (or the next unused pre-release).
+TestPyPI rejects a second upload of the same version.
 
 ## One-time setup (Rob)
 
@@ -124,7 +152,9 @@ The names must match the workflow and the Trusted Publisher exactly.
 
 1. Create `testpypi`. No required reviewer is needed (the dry run
    should run once you dispatch it). Optional: limit deployment
-   branches to `development` and `sanctuary`.
+   branches to `release/v*` and `sanctuary`. If the environment is
+   already limited to `development` and `sanctuary`, add `release/v*`
+   or the run from a release branch will be refused.
 2. Create `pypi`. Under "Required reviewers", add yourself
    (`cacherefresh`, or your GitHub user). This is the approval gate
    for a production upload. Optional: limit this environment to tags
@@ -151,7 +181,7 @@ TestPyPI. Add a pending publisher, which will create
    | Environment name | `testpypi` |
 
 3. Leave the branch field blank. The workflow itself only publishes
-   to TestPyPI from `sanctuary` or `development`.
+   to TestPyPI from `sanctuary` or a `release/vX.Y.Z` branch.
 4. Submit the pending publisher.
 
 Use those values exactly, including the workflow filename
@@ -174,8 +204,10 @@ merged into `sanctuary` (both were done on 2026-11-28):
 ## Running a TestPyPI upload
 
 Start the run from the Actions tab as described at the top of this
-file. Pick `development` or `sanctuary`. The TestPyPI job will not
-run from any other branch.
+file. Pick the release branch (`release/vX.Y.Z`), or `sanctuary`.
+The TestPyPI job will not run from any other branch, and the build
+stops if the release branch's name does not match `VERSION`. Until
+v0.3.0 the runs were from `development`; that is no longer allowed.
 
 If you prefer the command line on your own machine, and `gh` is
 logged in as you:
@@ -183,7 +215,7 @@ logged in as you:
 ```bash
 gh workflow run release.yml \
   --repo cacherefresh/AI-Paladin \
-  --ref development \
+  --ref release/v0.4.0 \
   -f target=testpypi
 ```
 
@@ -265,7 +297,7 @@ machine:
 ```bash
 gh workflow run release.yml \
   --repo cacherefresh/AI-Paladin \
-  --ref development \
+  --ref release/v0.4.0 \
   -f target=testpypi \
   -f prerelease=rc1
 ```
@@ -286,7 +318,7 @@ tag; the workflow rejects that.
 ## Production PyPI (after the dry run)
 
 Do not start this section until the [Release gate](#release-gate)
-above has passed: the current `development` build is on TestPyPI
+above has passed: the release branch's build is on TestPyPI
 and has been smoke-tested on a separate, clean Ubuntu machine.
 Merging into `sanctuary` does not publish; only the `v*` tag does.
 

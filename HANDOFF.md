@@ -283,33 +283,38 @@ ai-paladin-hook --install --user     # if it was installed for every project
 ai-paladin-hook --status
 ```
 
-### (i) Release v0.4.0: TestPyPI, then sanctuary, then PyPI
+### (i) Release v0.4.0: release branch, TestPyPI, sanctuary, PyPI
 
 0.3.0 is on TestPyPI and on production PyPI (tag `v0.3.0`). The
-publishers and the `testpypi` / `pypi` environments work. Steps are
-in `docs/RELEASING.md`; this is the order for 0.4.0, and who does
-each step.
+publishers and the `testpypi` / `pypi` environments work. From v0.4.0
+releases go through a release branch (Rob, 2026-11-29); the full steps
+are in `docs/RELEASING.md` and the rules in `AGENTS.md`, "Branches".
 
 | # | Step | Who |
 |---|---|---|
 | 1 | Push `feature/v0.4.0` (all commits) | Rob |
-| 2 | Open the PR `feature/v0.4.0` into `development`. Label `v0.4.0 release target`; first line of the description `Release target: v0.4.0`. Summarise from `CHANGELOG.md` 0.4.0, list the two gate changes for review (`router/policy.yaml` `model_origin` and topics; `security/policies/commands.yaml` blocks on `ai-paladin setup` and `ollama pull`), and the open checks in (e2). | Grok bot (or Rob) |
+| 2 | Open the PR `feature/v0.4.0` into `development`. Label `v0.4.0 release target`; first line `Release target: v0.4.0`. Summarise from `CHANGELOG.md` 0.4.0; list the gate changes for review (`router/policy.yaml` `model_origin` and topics; `security/policies/commands.yaml` blocks on `ai-paladin setup` and `ollama pull`; `.github/workflows/release.yml` and `ci.yml` now allow `release/v*`); and the open checks in (e2). | Grok bot (or Rob) |
 | 3 | CI green; review; merge into `development` | Rob |
-| 4 | Actions > Release > Run workflow, from `development`, target `testpypi`, prerelease blank | Rob (the bot cannot start workflows) |
-| 5 | On the clean Ubuntu box: `pip install -i https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/ ai-paladin==0.4.0`, then the smoke tests in `docs/RELEASING.md` step 3, plus the (e2) items 3 and 4 (setup window, real Ollama install, the extension's Install and Start) | Rob |
-| 6 | If step 5 fails: fix on a `bugfix/` branch into `development` (label `v0.4.0 release target`), redo step 4 with `prerelease=rc1` | Grok bot fixes; Rob merges and runs |
-| 7 | Open the promotion PR `development` into `sanctuary`, label `v0.4.0 release target` | Grok bot (or Rob) |
-| 8 | Merge with a merge commit (not squash or rebase) | Rob |
-| 9 | On sanctuary: `git tag v0.4.0 && git push origin v0.4.0`; approve the `pypi` environment in Actions | Rob |
-| 10 | Check: `pip install ai-paladin==0.4.0` from PyPI in a clean venv; the project page shows the logo (it is loaded from sanctuary, so it appears only after step 8) | Rob |
-| 11 | VS Code Marketplace: `npx @vscode/vsce publish` with a short-lived Marketplace PAT, after step 9 (the extension's Install button installs from PyPI, so the package must be there first) | Rob |
+| 4 | Cut `release/v0.4.0` from `development` and push it | Rob |
+| 5 | If the `testpypi` GitHub environment limits branches, add `release/v*` | Rob |
+| 6 | Actions > Release > Run workflow, from `release/v0.4.0`, target `testpypi`, prerelease blank | Rob (the bot cannot start workflows) |
+| 7 | On the clean Ubuntu box: `pip install -i https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/ ai-paladin==0.4.0`, the smoke tests in `docs/RELEASING.md` step 3, plus (e2) items 3 and 4 | Rob |
+| 8 | If step 7 fails: fix on a `bugfix/` branch cut from `release/v0.4.0`, PR into `release/v0.4.0` (label `v0.4.0 release target`); merge the release branch back into `development`; redo step 6 with `prerelease=rc1` | Grok bot fixes; Rob merges and runs |
+| 9 | Open the promotion PR `release/v0.4.0` into `sanctuary`, label `v0.4.0 release target` | Grok bot (or Rob) |
+| 10 | Merge it with a merge commit | Rob |
+| 11 | On sanctuary: `git tag v0.4.0 && git push origin v0.4.0`; approve the `pypi` environment | Rob |
+| 12 | Merge `sanctuary` back into `development`; delete `release/v0.4.0` | Rob |
+| 13 | Check `pip install ai-paladin==0.4.0` from PyPI; the README logo appears (it loads from the `v0.4.0` tag, so it is broken until step 11) | Rob |
+| 14 | VS Code Marketplace: `npx @vscode/vsce publish` with a short-lived Marketplace PAT, after step 11 (the extension's Install button installs from PyPI) | Rob |
+
+Meanwhile `development` is open for v0.5.0 from step 4 on.
 
 Two things to watch:
 
 - **The licence identifier.** 0.4.0 is the first upload with
   `License-Expression: FSL-1.1-ALv2`. It is on the SPDX list and the
   local build accepts it, but TestPyPI is the first place PyPI's own
-  check runs. If step 4 is rejected for the licence, stop and tell
+  check runs. If step 6 is rejected for the licence, stop and tell
   Rob; do not change the licence to get past it.
 - **No second upload of a version.** A TestPyPI redo uses
   `prerelease=rc1`, never a `VERSION` change. Do not pass

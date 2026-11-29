@@ -19,7 +19,9 @@ Two kinds of tools work on this code:
 They follow the same rules:
 
 - Bots only create branches named `feature/...` or `bugfix/...`, cut
-  from `development`, and only open pull requests into `development`.
+  from `development` (or, for a fix to a release, from
+  `release/vX.Y.Z`), and open pull requests into `development` or
+  into a release branch. See "Release branches" below.
   Rob always reviews and merges. Bots never merge, never push to
   `sanctuary` or `development` directly, and they never publish to
   PyPI, TestPyPI, a PPA or the VS Code Marketplace. How Rob publishes
@@ -57,16 +59,36 @@ work happens here.
 
 New work is cut from `development` onto a `feature/...` or
 `bugfix/...` branch. Bots and Claude Code open pull requests into
-`development` only. Rob reviews and merges those PRs. Only Rob
-promotes `development` into `sanctuary`.
+`development`. Rob reviews and merges those PRs.
 
-Before any merge of `development` into `sanctuary`, Rob publishes
-the current `development` build to TestPyPI and smoke-tests the
-install on a separate, clean Ubuntu machine with Python (not the
-development machine). Only after that test passes may sanctuary be
-updated (merge commit). The `v*` tag on sanctuary is what publishes
-to production PyPI; the merge itself does not. The numbered order
-and the install commands are in `docs/RELEASING.md`.
+**Release branches (from v0.4.0, decided by Rob 2026-11-29).** When
+the work for a version is in `development`, Rob cuts
+`release/vX.Y.Z` from it (lowercase, named after the `VERSION` it
+carries, for example `release/v0.4.0`). From then on:
+
+- `development` is open for the next version's work. Nothing more
+  goes into the release except fixes.
+- A fix for the release goes on a `bugfix/...` branch cut from
+  `release/vX.Y.Z`, with a PR into `release/vX.Y.Z`. After it is
+  merged, the release branch is merged back into `development`, so
+  the fix is not lost.
+- TestPyPI builds come from the release branch. The release workflow
+  refuses a release branch whose name does not match `VERSION`.
+- Rob promotes `release/vX.Y.Z` into `sanctuary` (merge commit),
+  tags `vX.Y.Z` on sanctuary, and afterwards merges `sanctuary` back
+  into `development` and deletes the release branch. The tag is the
+  permanent record.
+
+Bots may open PRs into a release branch (fixes only) and the
+promotion PR from it into `sanctuary`. Only Rob creates and deletes
+release branches, merges, runs workflows and publishes.
+
+Before a release branch is merged into `sanctuary`, Rob publishes it
+to TestPyPI and smoke-tests the install on a separate, clean Ubuntu
+machine with Python (not the development machine). Only after that
+test passes may sanctuary be updated. The `v*` tag on sanctuary is
+what publishes to production PyPI; the merge itself does not. The
+numbered order and the install commands are in `docs/RELEASING.md`.
 
 ### Release-target labels on pull requests
 
@@ -83,8 +105,8 @@ This applies to both kinds of merge:
 
 - a `feature/...` or `bugfix/...` branch into `development`: the label of
   the release the work goes towards;
-- `development` into `sanctuary`: the label of the release being
-  promoted.
+- a `bugfix/...` branch into `release/vX.Y.Z`: that release's label;
+- `release/vX.Y.Z` into `sanctuary`: that release's label.
 
 Rules:
 
@@ -264,6 +286,13 @@ VS Code extension and the Ubuntu package must all use that same number.
   `DISTRIBUTION/debian/changelog`, `ubuntu/debian/changelog`) must match
   `VERSION`.
 - `ai-paladin/tests/test_version.py` fails if any of the above drift.
+
+- The README's logo is loaded by absolute address from the release
+  tag (`.../AI-Paladin/v0.4.0/assets/logo/...`), because PyPI shows the
+  README and cannot resolve a path inside the repository. Change the
+  tag in that address when `VERSION` changes; `test_version.py` fails
+  until you do. Until the tag is pushed, the image is broken on GitHub
+  and TestPyPI; that is expected.
 
 Do not hard-code a second project version in `pyproject.toml` or
 `ai_paladin/__init__.py`.
