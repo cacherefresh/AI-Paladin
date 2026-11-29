@@ -13,6 +13,8 @@ Nothing here is ever published or pushed by an agent. Every upload and every
 - [x] Publisher / organisation ID chosen: `cacherefresh` (2026-11-22)
 - [x] Brand display form ℂacheℝefresh, with ASCII fallback rule in `AGENTS.md` (2026-11-22)
 - [x] Licence: modified Apache 2.0 in `LICENSE`, plus `NOTICE` (2026-11-16)
+- [x] Licence changed to `FSL-1.1-ALv2` from v0.4.0, preamble and dedication kept; earlier versions stay Apache-2.0 (2026-11-29)
+- [ ] **(Rob)** Have a lawyer read `LICENSE` before taking money, and decide whether outside contributors sign a contributor licence agreement
 - [x] Checked PyPI: `ai-paladin` and `cacherefresh` free, `paladin` taken by someone else (2026-11-16)
 
 ## 1. Code changes needed before any package
@@ -34,7 +36,7 @@ Nothing here is ever published or pushed by an agent. Every upload and every
 
 ## 2. VS Code Marketplace
 
-- [x] `package.json`: name `ai-paladin`, publisher `cacherefresh`, display name "ℂacheℝefresh's AI-Paladin", licence `Apache-2.0` (2026-11-22)
+- [x] `package.json`: name `ai-paladin`, publisher `cacherefresh`, display name "ℂacheℝefresh's AI-Paladin", licence `Apache-2.0` (2026-11-22); `FSL-1.1-ALv2` from v0.4.0
 - [x] Add `repository`, `homepage` and `bugs` links to `package.json` (2026-11-29)
 - [x] Add an icon (128×128 PNG, from `assets/logo/`) and point `package.json` at it (2026-11-29)
 - [x] Put a copy of `LICENSE` (and `NOTICE`) inside `vscode/ai-paladin/` - the packaging tool looks for it there. `tests/test_vscode_extension.py` fails if the copy drifts from the root `LICENSE` (2026-11-29)
@@ -104,7 +106,7 @@ Needs section 1 (code changes) and section 3's `pyproject.toml` done first.
 
 - [ ] `debian/` folder: `control`, `rules`, `changelog`, `copyright`, `source/format`
 - [ ] `control`: depends on `python3-yaml` from Ubuntu's own archive, so nothing is fetched from PyPI. Ollama is not listed, because it is not in Ubuntu's archive
-- [ ] `copyright` in Debian's machine-readable format: Apache-2.0, with the preamble noted as non-binding
+- [ ] `copyright` in Debian's machine-readable format: FSL-1.1-ALv2 (Apache-2.0 after two years), with the preamble noted as non-binding
 - [ ] `ai-paladin.service` user unit, installed to `/usr/lib/systemd/user/` and not enabled by default. Two users on one machine would otherwise both start a router on port 8722
 - [ ] Shipped default config under `/usr/share/ai-paladin/`; each user's overrides in `~/.config/ai-paladin/`; logs in `~/.local/state/ai-paladin/`
 - [ ] After install, print the Ollama install link and the `systemctl --user enable --now ai-paladin` line

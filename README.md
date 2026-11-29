@@ -586,7 +586,22 @@ We are ℂomplex people but have all ℝeal lives... Peace On Earth 🕊🐦‍�
 
 ## License
 
-Open source under a **modified Apache License 2.0**. The only modification is
-a non-binding dedication and statement of principles added as a preamble. The
-license terms themselves are the Apache License 2.0, word for word. See
+Source available under the **Functional Source License 1.1, Apache 2.0
+future licence** (`FSL-1.1-ALv2`), with a non-binding dedication and
+statement of principles added as a preamble. The license terms themselves are
+the FSL 1.1 as published at [fsl.software](https://fsl.software/), unaltered.
+
+In short (the license text governs):
+
+- **You may** use, copy, change and redistribute AI-Paladin, including
+  running it in your organisation's internal systems, for education and
+  research, and in professional services you provide to someone who uses it.
+- **You may not** offer it, or something substantially like it, to others as
+  a commercial product or service that competes with it.
+- **Two years after each version is released**, that version is also
+  available under the Apache License 2.0.
+- Versions released before 0.4.0 were licensed under the Apache License 2.0
+  and remain so.
+
+Commercial licences are available from ℂacheℝefresh. See
 [LICENSE](LICENSE) and [NOTICE](NOTICE).

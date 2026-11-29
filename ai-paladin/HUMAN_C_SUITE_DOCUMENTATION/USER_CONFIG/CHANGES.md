@@ -8,6 +8,9 @@ manual lives in `latest/`. Frozen folders are not edited.
 The v0.4.0 manual, 23 pages (the v0.3.0 manual had 17). Built on
 2026-11-29 with `build_pdfs.sh --manual`.
 
+Cover note: the licence line now reads FSL-1.1-ALv2 (it was the modified
+Apache 2.0).
+
 New slides:
 
 - 3, "From pip install to running": `ai-paladin setup`, the no-sudo

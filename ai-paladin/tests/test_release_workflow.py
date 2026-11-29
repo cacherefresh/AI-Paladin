@@ -116,7 +116,7 @@ class PackagingMetadataTest(unittest.TestCase):
     def test_pyproject_uses_spdx_license_and_current_setuptools(self):
         text = PYPROJECT.read_text(encoding="utf-8")
         self.assertIn('requires = ["setuptools>=77"]', text)
-        self.assertIn('license = "Apache-2.0"', text)
+        self.assertIn('license = "FSL-1.1-ALv2"', text)
         self.assertIn('license-files = ["LICENSE", "NOTICE"]', text)
         self.assertNotIn("License :: OSI Approved :: Apache Software License", text)
         self.assertNotIn("license = {text", text)

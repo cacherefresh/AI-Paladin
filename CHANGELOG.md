@@ -16,6 +16,12 @@ over which model each bot runs and on what resources. Built on
 
 **Changes a v0.3 user will notice**
 
+- **New licence from 0.4.0: `FSL-1.1-ALv2`** (Functional Source License
+  1.1, Apache 2.0 future licence), replacing the modified Apache 2.0.
+  Free to use, change and run in your own organisation; not to be offered
+  as a competing commercial product or service; each version becomes
+  Apache-2.0 two years after release. The dedication and statement of
+  principles are kept, non-binding. 0.3.0 and earlier stay Apache-2.0.
 - **Only US models, by default.** `model_origin` in `router/policy.yaml`
   restricts every bot to models whose catalog origin is US. The router
   enforces it when a model is selected, at boot, in the worker just
