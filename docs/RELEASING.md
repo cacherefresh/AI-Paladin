@@ -115,6 +115,14 @@ Numbered order:
    The `v0.4.0` tag keeps the released code; the branch is no longer
    needed.
 
+Release branches are protected by the same GitHub ruleset as
+`development` (pattern `release/**/*`, added by Rob 2026-11-29):
+updates and deletion are restricted, force pushes are blocked, and a
+change needs a pull request with one approval. Merging into a release
+branch, merging it back into `development`, and deleting it after the
+release all need the ruleset's bypass, which only Rob has. A bot opens
+the pull requests and stops there.
+
 Merging a release branch into `sanctuary` does not publish anything.
 Only the `v*` tag starts the production upload, and only after Rob
 approves the `pypi` environment.

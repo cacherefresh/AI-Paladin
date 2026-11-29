@@ -81,7 +81,10 @@ carries, for example `release/v0.4.0`). From then on:
 
 Bots may open PRs into a release branch (fixes only) and the
 promotion PR from it into `sanctuary`. Only Rob creates and deletes
-release branches, merges, runs workflows and publishes.
+release branches, merges, runs workflows and publishes. A GitHub
+ruleset (`release/**/*`, the same as `development`) enforces this:
+updates and deletion are restricted to its bypass list, force pushes
+are blocked, and changes need a reviewed pull request.
 
 Before a release branch is merged into `sanctuary`, Rob publishes it
 to TestPyPI and smoke-tests the install on a separate, clean Ubuntu
