@@ -46,6 +46,33 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual((EXT / "LICENSE").read_bytes(),
                          (_REPO / "LICENSE").read_bytes())
 
+    def test_walkthrough_steps_have_their_pages_and_commands(self):
+        walk = self.pkg["contributes"]["walkthroughs"][0]
+        self.assertEqual(walk["id"], "aiPaladin.start")
+        declared = {x["command"] for x in self.pkg["contributes"]["commands"]}
+        src = (EXT / "extension.js").read_text(encoding="utf-8")
+        self.assertIn('"%s.%s#%s"' % (self.pkg["publisher"], self.pkg["name"],
+                                      walk["id"]), src)
+        for step in walk["steps"]:
+            self.assertTrue((EXT / step["media"]["markdown"]).is_file(), step["id"])
+            cmd = step["description"].split("(command:")[1].split(")")[0]
+            self.assertIn(cmd, declared)
+
+    def test_commands_that_run_a_program_cannot_be_set_by_a_workspace(self):
+        """A cloned repository's .vscode/settings.json must not choose what
+        Install or Start run, or where the side bar points."""
+        props = self.pkg["contributes"]["configuration"]["properties"]
+        for key in ("aiPaladin.command", "aiPaladin.installCommand",
+                    "aiPaladin.endpoint"):
+            self.assertEqual(props[key].get("scope"), "machine", key)
+
+    def test_nothing_in_the_extension_uses_sudo(self):
+        src = (EXT / "extension.js").read_text(encoding="utf-8")
+        code = "\n".join(ln for ln in src.splitlines()
+                         if not ln.strip().startswith(("*", "//", "/*")))
+        self.assertNotIn("sudo ", code.replace("without sudo", "")
+                         .replace("no sudo", "").replace("No sudo", ""))
+
     def test_untrusted_workspaces_are_limited(self):
         self.assertEqual(
             self.pkg["capabilities"]["untrustedWorkspaces"]["supported"], "limited")

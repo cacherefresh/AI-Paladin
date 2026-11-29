@@ -15,13 +15,14 @@ const path = require("path");
 const Module = require("module");
 
 const state = { trusted: true, folders: [], choice: "Accept", dirty: false,
-                diffs: 0, warnings: [], applied: 0 };
+                diffs: 0, warnings: [], applied: 0, cfg: {}, sent: [],
+                asked: [] };
 
 const vscode = {
   workspace: {
     get isTrusted() { return state.trusted; },
     get workspaceFolders() { return state.folders; },
-    getConfiguration: () => ({ get: () => undefined }),
+    getConfiguration: () => ({ get: (k) => state.cfg[k] }),
     openTextDocument: async (uri) => {
       const text = fs.existsSync(uri.fsPath) ? fs.readFileSync(uri.fsPath, "utf8") : "";
       const lines = text.split("\n");
@@ -42,7 +43,10 @@ const vscode = {
     },
   },
   window: {
-    showInformationMessage: async () => state.choice,
+    terminals: [],
+    createTerminal: (o) => ({ name: o.name, cwd: o.cwd, show() {},
+      sendText(text) { state.sent.push({ text, cwd: o.cwd }); } }),
+    showInformationMessage: async (...a) => { state.asked.push(a); return state.choice; },
     showWarningMessage: async (m) => { state.warnings.push(m); },
   },
   commands: { executeCommand: async (c) => { if (c === "vscode.diff") state.diffs++; } },
@@ -129,7 +133,7 @@ const tests = {
       return "Accept";
     };
     const out = await run(proposal(root));
-    vscode.window.showInformationMessage = async () => state.choice;
+    vscode.window.showInformationMessage = async (...a) => { state.asked.push(a); return state.choice; };
     assert.strictEqual(out.outcome, "failed");
     assert.strictEqual(read(root), SRC + "# raced\n");
     assert.strictEqual(state.applied, 0);
@@ -186,7 +190,78 @@ const tests = {
     assert.ok(html.includes("embed=vscode&parent="));
     assert.ok(!/https?:\/\/(?!127\.0\.0\.1)/.test(html), "no other host in the page");
   },
+  async "install runs nothing until the person confirms the exact command"() {
+    fresh();
+    const cmd = ext.installCommand();
+    assert.ok(cmd.includes("python3 -m venv"));
+    assert.ok(cmd.includes(path.join("ai-paladin", "venv")));
+    assert.ok(cmd.endsWith("install ai-paladin"));
+    assert.ok(!/sudo/.test(cmd));
+    for (const choice of [undefined, "Cancel"]) {
+      state.choice = choice;
+      assert.strictEqual(await ext.installRouter(), false);
+    }
+    assert.strictEqual(state.sent.length, 0);
+    const shown = state.asked[0];
+    assert.strictEqual(shown[1].modal, true);
+    assert.ok(shown[1].detail.includes(cmd), "the modal shows the command");
+    state.choice = "Run in terminal";
+    assert.strictEqual(await ext.installRouter(), true);
+    assert.deepStrictEqual(state.sent, [{ text: cmd, cwd: os.homedir() }]);
+  },
+  async "install and start use machine settings when given"() {
+    fresh();
+    state.cfg = { installCommand: "pipx install ai-paladin",
+                  command: "/opt/venv/bin/ai-paladin" };
+    assert.strictEqual(ext.installCommand(), "pipx install ai-paladin");
+    assert.deepStrictEqual(ext.findRouter(),
+                           { bin: "/opt/venv/bin/ai-paladin", how: "setting" });
+    assert.strictEqual(await ext.startRouter(), true);
+    assert.strictEqual(state.sent[0].text, "/opt/venv/bin/ai-paladin --no-window");
+    assert.strictEqual(state.sent[0].cwd, os.homedir(), "not the workspace folder");
+  },
+  async "start finds the router Install put in place, and quotes its path"() {
+    fresh();
+    const data = fs.mkdtempSync(path.join(os.tmpdir(), "aip d'ata-"));
+    process.env.XDG_DATA_HOME = data;
+    process.env.PATH = "";
+    assert.strictEqual(ext.findRouter(), null);
+    state.choice = undefined;
+    assert.strictEqual(await ext.startRouter(), false, "nothing to start");
+    assert.strictEqual(state.sent.length, 0);
+    const bin = path.join(data, "ai-paladin", "venv", "bin");
+    fs.mkdirSync(bin, { recursive: true });
+    fs.writeFileSync(path.join(bin, "ai-paladin"), "#!/bin/sh\n", { mode: 0o755 });
+    assert.strictEqual(ext.findRouter().how, "managed");
+    assert.strictEqual(await ext.startRouter(), true);
+    assert.strictEqual(state.sent[0].text,
+                       ext.q(path.join(bin, "ai-paladin")) + " --no-window");
+    assert.ok(state.sent[0].text.includes("'\\''"), "the quote in the path is escaped");
+  },
+  async "the getting-started page loads nothing and escapes what it shows"() {
+    const html = ext.startHtml(null, "echo <b>&\"x\"");
+    assert.ok(html.includes("default-src 'none'"));
+    assert.ok(!/<iframe|https?:\/\//.test(html), "no frame and no address");
+    assert.ok(html.includes("echo &lt;b&gt;&amp;&quot;x&quot;"));
+    assert.ok(html.includes('id="install"'));
+    const found = ext.startHtml({ bin: "/x/ai-paladin", how: "path" }, "c");
+    assert.ok(!found.includes('id="install"'));
+    assert.ok(found.includes("/x/ai-paladin"));
+  },
+  async "the side bar can frame the setup page from the router only"() {
+    const html = ext.consoleHtml("http://127.0.0.1:8722", true, "setup");
+    assert.ok(html.includes('"http://127.0.0.1:8722/setup"'));
+    assert.ok(html.includes("frame-src http://127.0.0.1:8722"));
+    assert.ok(!/https?:\/\/(?!127\.0\.0\.1)/.test(html));
+  },
 };
+
+const ENV = { PATH: process.env.PATH, XDG: process.env.XDG_DATA_HOME };
+function fresh() {
+  Object.assign(state, { cfg: {}, sent: [], asked: [], choice: undefined });
+  process.env.PATH = "";
+  process.env.XDG_DATA_HOME = fs.mkdtempSync(path.join(os.tmpdir(), "aip-data-"));
+}
 
 (async () => {
   let failed = 0;

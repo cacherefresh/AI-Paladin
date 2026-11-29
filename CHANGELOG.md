@@ -55,6 +55,14 @@ over which model each bot runs and on what resources. Built on
   browser, and under WSL a tab in the Windows default browser.
   `--terminal` keeps the questions in the terminal; `--no-window` or
   `AI_PALADIN_NO_WINDOW=1` turns the window off.
+- **The VS Code extension as a starting point.** With no router running,
+  the side bar offers Install (a virtual environment under
+  `~/.local/share/ai-paladin/venv`, in a terminal, after a modal showing
+  the exact command; no sudo) and Start, then shows the router's setup
+  page, then the chat. Also as a walkthrough, *AI-Paladin: Get Started*.
+  New machine-scoped settings `aiPaladin.command` and
+  `aiPaladin.installCommand`; `aiPaladin.endpoint` is now machine-scoped
+  too, so a workspace can no longer redirect the side bar.
 - When nothing answers as Ollama and there is no system service,
   `ai-paladin` starts Ollama itself as the user and stops it on exit. A
   system service is never started or reconfigured.

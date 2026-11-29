@@ -302,7 +302,15 @@ async function pull(id){
   if(r && !r.ok) $("#merr").textContent = "Download refused: " + (r.st.error || "refused");
 }
 
-$("#console").onclick = () => { location.href = "/"; };
+/* Inside the VS Code side bar the page is framed by the extension. Tell it
+   the page has painted, and keep the embed parameters when moving on to the
+   console, so the chat's relay to the editor still works. The parent is
+   accepted only if it is a vscode-webview origin, as in the console. */
+const QS = new URLSearchParams(location.search);
+const PARENT = (() => { const p = QS.get("parent") || "";
+  return QS.get("embed") === "vscode" && /^vscode-webview:\/\/[a-z0-9-]+$/i.test(p) ? p : ""; })();
+if(PARENT && window.parent !== window) window.parent.postMessage({type: "ready", page: "setup"}, PARENT);
+$("#console").onclick = () => { location.href = "/" + (PARENT ? location.search : ""); };
 refresh();
 setInterval(() => { if(!document.hidden && !$("#ask").classList.contains("show")) refresh(); }, 2000);
 </script>

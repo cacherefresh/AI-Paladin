@@ -23,19 +23,35 @@ router says, and applies an edit to a file only when you accept it.
  ⊘ AI-Paladin                 ← router not running
 ```
 
-## Before you start
+## Starting here
 
-The extension talks to a router running **on the same machine**:
+You can install this extension first. It talks to a router running **on the
+same machine**, and when none is running the side bar walks you through it:
+
+| Step | What happens | Who does it |
+|---|---|---|
+| 1. Install the router | Shows you the exact command, and after you confirm runs it in a VS Code terminal, as you, without sudo. By default: a virtual environment in `~/.local/share/ai-paladin/venv` and `pip install ai-paladin` into it. | This extension, on your click |
+| 2. Start it | Runs `ai-paladin --no-window` in a terminal named *AI-Paladin*. Stop it there with Ctrl+C. | This extension, on your click |
+| 3. Set up Ollama and the models | The side bar shows the router's setup page: hardware, Ollama (installed for your user if missing), a model for each bot. Each download asks first. | The router, behind its own checks |
+| 4. Chat | The chat replaces the setup page. | |
+
+The same steps are in **AI-Paladin: Get Started** (a VS Code walkthrough,
+opened once the first time the extension runs with no router answering).
+
+Already installed the router yourself?
 
 ```bash
-pip install ai-paladin
-ai-paladin setup      # checks your hardware, recommends models, and installs
-                      # Ollama and those models - each only after you say yes
-ai-paladin            # starts the router on http://127.0.0.1:8722
+pip install ai-paladin      # or pipx, or your own virtual environment
+ai-paladin                  # starts the router on http://127.0.0.1:8722
 ```
 
-Then click the shield in the activity bar. If the router is not running, the
-side bar says so and offers **Try again**.
+The extension finds `ai-paladin` on your `PATH`; if it is somewhere else,
+set `aiPaladin.command`. A router you started yourself is used as it is.
+
+What step 1 does not do: it never runs sudo. If Python's `venv` module is
+missing (on Ubuntu it is the separate `python3-venv` package), the command
+fails and says so; an administrator installs that. It downloads the
+`ai-paladin` package only, from PyPI; Ollama and the models are step 3.
 
 ## Your project folder
 
@@ -135,13 +151,23 @@ every tool call. See the main README, "Uninstalling".
 | Setting | Default | What it does |
 |---|---|---|
 | `aiPaladin.endpoint` | `http://127.0.0.1:8722` | Base URL of the router. It binds to loopback only; a remote host will not work. |
+| `aiPaladin.command` | empty | The command that starts the router, if it is not in the folder Install uses or on your `PATH`. `--no-window` is added. |
+| `aiPaladin.installCommand` | empty | What **Install** runs after you confirm. Empty means the virtual-environment install above. |
 | `aiPaladin.pollSeconds` | `2` | Posture read interval while the router is up. Backs off to 10 s while it is down. |
 | `aiPaladin.showWhenOffline` | `true` | Keep the status-bar item visible when the router is not running. |
+
+`endpoint`, `command` and `installCommand` are machine-level settings: a
+project's `.vscode/settings.json` cannot set them, so opening someone's
+repository cannot change what Install or Start run.
 
 ## Commands
 
 | Command | Notes |
 |---|---|
+| `AI-Paladin: Get Started` | The four-step walkthrough. |
+| `AI-Paladin: Install the Router` | Shows the command, asks, then runs it in a terminal. Never sudo. |
+| `AI-Paladin: Start the Router` | Runs `ai-paladin --no-window` in a terminal. |
+| `AI-Paladin: Set Up Ollama and Models` | Shows the router's setup page in the side bar. |
 | `AI-Paladin: Open Chat` | Shows the side bar. Clicking the status-bar item does the same. |
 | `AI-Paladin: Reload Chat` | Reloads the side bar, for example after starting the router. |
 | `AI-Paladin: Open Console in a Panel` | The full console beside the editor. Edits are not applied from the panel. |

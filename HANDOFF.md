@@ -225,6 +225,18 @@ not new code, unless it fails.
    start `ai-paladin`, ask for a change, accept one edit and reject
    another. Confirm the side bar loads the console (VS Code's webview
    content policy is the risk) and that the workspace is registered.
+   Then the starting-point flow, with no router installed (the clean
+   box): the walkthrough opens once; Install shows the command in a
+   modal and runs it in a terminal; Start runs `ai-paladin --no-window`;
+   the side bar turns into the setup page by itself and then the chat.
+   Only the command building, the confirm-before-run and the pages'
+   content are tested (node, stand-in `vscode`); the terminal, the
+   walkthrough and the page switching have never run in VS Code. Two
+   things to look for: whether `python3 -m venv` works on the clean box
+   (Ubuntu ships it as the separate `python3-venv` package, which needs
+   an administrator), and that the package name resolves (it is on
+   TestPyPI only until you publish; set `aiPaladin.installCommand` to
+   the TestPyPI pip line to try it before then).
 5. **Rob reviews two gate changes**: the new `model_origin` section
    and notification topics in `router/policy.yaml`, and the two block
    patterns added to `security/policies/commands.yaml`

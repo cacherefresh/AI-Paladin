@@ -19,6 +19,14 @@
  *     check all leave the file untouched. The outcome is reported back to
  *     the router's audit log.
  *
+ * GETTING STARTED. When the router is not running, the side bar offers to
+ * install it and start it. Both run a command in a VS Code terminal, as the
+ * person, where they can read it: never sudo, and only after a click (the
+ * install also asks first, showing the exact command, because it downloads
+ * the package). The commands come from this extension or from machine-level
+ * settings; a workspace cannot set them. Ollama and the models are set up
+ * afterwards by the router's own setup page, behind the router's checks.
+ *
  * Honest scope: the webview is a renderer inside VS Code's process tree. It
  * speaks only to loopback, but the router's guard has no visibility into
  * it, and VS Code itself is not inside the perimeter. The router and VS
@@ -28,10 +36,14 @@
 
 const crypto = require("crypto");
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 const vscode = require("vscode");
 
 const OFFLINE_POLL_MS = 10000;   // back off when the router is down
+const WAITING_POLL_MS = 1500;    // just after Install or Start was pressed
+const TERMINAL_NAME = "AI-Paladin";
+const WALKTHROUGH = "cacherefresh.ai-paladin#aiPaladin.start";
 const REQUEST_TIMEOUT_MS = 1500; // loopback; if it is slow, it is wedged
 
 const PROPOSED_SCHEME = "ai-paladin-proposed";
@@ -42,6 +54,11 @@ let sideView = null;
 const proposals = new Map();   // id -> proposal from the router
 let timer = null;
 let disposed = false;
+let online = null;             // last known: is the router answering?
+let foundKey = null;           // last known: where the router program is
+let waitingUntil = 0;          // poll quickly until then
+let wantSetup = false;         // "Set up" was asked for: show the setup page
+let setupPassed = false;       // the person went on to the chat this session
 
 // ---------------------------------------------------------------------------
 // Config
@@ -86,7 +103,245 @@ async function tick() {
     state = null;
   }
   render(state);
-  schedule(state ? onlinePollMs() : OFFLINE_POLL_MS);
+  // The side bar follows the router: getting started while it is down, the
+  // setup page or the chat once it answers.
+  const found = findRouter();
+  const key = found ? found.bin : "";
+  if (online !== !!state || (!state && key !== foundKey)) {
+    online = !!state;
+    foundKey = key;
+    showSide();
+  }
+  schedule(state ? onlinePollMs()
+    : Date.now() < waitingUntil ? WAITING_POLL_MS : OFFLINE_POLL_MS);
+}
+
+// ---------------------------------------------------------------------------
+// Getting started: install and start the router, in a terminal, on a click
+// ---------------------------------------------------------------------------
+
+// Single-quote for a POSIX shell.
+function q(text) {
+  return "'" + String(text).replace(/'/g, "'\\''") + "'";
+}
+
+// Where "Install" puts the router: its own virtual environment in the user's
+// data folder. No sudo, and it works where the system Python refuses a plain
+// `pip install` (Ubuntu 23.04 and later).
+function managedVenv() {
+  const data = process.env.XDG_DATA_HOME
+    || path.join(os.homedir(), ".local", "share");
+  return path.join(data, "ai-paladin", "venv");
+}
+
+function isProgram(file) {
+  try {
+    fs.accessSync(file, fs.constants.X_OK);
+    return fs.statSync(file).isFile();
+  } catch (err) {
+    return false;
+  }
+}
+
+// The router program: { bin, how } or null. A setting wins, then the folder
+// Install uses, then PATH.
+function findRouter() {
+  const custom = String(cfg().get("command") || "").trim();
+  if (custom) return { bin: custom, how: "setting" };
+  const managed = path.join(managedVenv(), "bin", "ai-paladin");
+  if (isProgram(managed)) return { bin: managed, how: "managed" };
+  const dirs = String(process.env.PATH || "").split(path.delimiter);
+  for (const dir of dirs) {
+    if (dir && isProgram(path.join(dir, "ai-paladin"))) {
+      return { bin: path.join(dir, "ai-paladin"), how: "path" };
+    }
+  }
+  return null;
+}
+
+function installCommand() {
+  const custom = String(cfg().get("installCommand") || "").trim();
+  if (custom) return custom;
+  const venv = managedVenv();
+  return "python3 -m venv " + q(venv) + " && "
+    + q(path.join(venv, "bin", "pip")) + " install ai-paladin";
+}
+
+function startCommand(found) {
+  // --no-window: the setup page is shown in the side bar instead.
+  return (found.how === "setting" ? found.bin : q(found.bin)) + " --no-window";
+}
+
+function terminal() {
+  const open = (vscode.window.terminals || []).find(function (t) {
+    return t.name === TERMINAL_NAME;
+  });
+  // The home folder, not the workspace: nothing in an opened project should
+  // be in the way of these commands.
+  return open || vscode.window.createTerminal({ name: TERMINAL_NAME,
+                                                cwd: os.homedir() });
+}
+
+function runInTerminal(command) {
+  const t = terminal();
+  t.show(true);
+  t.sendText(command, true);
+}
+
+async function installRouter() {
+  const found = findRouter();
+  if (found) {
+    const go = await vscode.window.showInformationMessage(
+      "AI-Paladin is already installed (" + found.bin + ").", "Start it");
+    if (go === "Start it") return startRouter();
+    return false;
+  }
+  const command = installCommand();
+  const choice = await vscode.window.showInformationMessage(
+    "Install the AI-Paladin router?",
+    { modal: true,
+      detail: "This runs in a terminal, as you, without sudo:\n\n" + command
+        + "\n\nIt downloads the ai-paladin package from PyPI into its own "
+        + "folder. Ollama and the models are not part of this step; the "
+        + "router asks about each of those separately." },
+    "Run in terminal");
+  if (choice !== "Run in terminal") return false;
+  runInTerminal(command);
+  waitingUntil = Date.now() + 5 * 60 * 1000;
+  schedule(WAITING_POLL_MS);
+  return true;
+}
+
+async function startRouter() {
+  if (online) {
+    vscode.window.showInformationMessage("AI-Paladin is already running.");
+    return false;
+  }
+  const found = findRouter();
+  if (!found) {
+    const go = await vscode.window.showInformationMessage(
+      "The AI-Paladin router was not found on this machine.", "Install it");
+    if (go === "Install it") return installRouter();
+    return false;
+  }
+  runInTerminal(startCommand(found));
+  waitingUntil = Date.now() + 60 * 1000;
+  schedule(WAITING_POLL_MS);
+  return true;
+}
+
+async function setupNeeds() {
+  try {
+    const res = await fetch(endpoint() + "/api/setup", {
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) return [];
+    const body = await res.json();
+    return Array.isArray(body.needs) ? body.needs : [];
+  } catch (err) {
+    return [];
+  }
+}
+
+// What the side bar shows: getting started, the setup page, or the chat.
+async function showSide() {
+  if (!sideView) return;
+  const view = sideView;
+  if (!online) {
+    view.webview.html = startHtml(findRouter(), installCommand());
+    return;
+  }
+  // Setup is offered by itself until the person has moved on to the chat;
+  // after that only when asked for, so it never takes the chat away.
+  const setup = wantSetup
+    || (!setupPassed && (await setupNeeds()).length > 0);
+  wantSetup = false;
+  if (sideView === view) {
+    view.webview.html = consoleHtml(endpoint(), true, setup ? "setup" : "");
+  }
+}
+
+function esc(text) {
+  return String(text).replace(/[&<>"']/g, function (c) {
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;",
+             "'": "&#39;" }[c];
+  });
+}
+
+// The side bar while the router is not answering. No frame, no network.
+function startHtml(found, command) {
+  const csp = "default-src 'none'; style-src 'unsafe-inline'; "
+    + "script-src 'unsafe-inline'";
+  const where = found
+    ? '<p class="ok">&#10003; Found: <code>' + esc(found.bin) + "</code></p>"
+    : '<p class="dim">Not found on this machine yet. Install runs this in a '
+      + "terminal, as you, with no sudo, after you confirm:</p><pre>"
+      + esc(command) + "</pre>";
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="${csp}">
+<style>
+  body{margin:0;padding:14px 16px;line-height:1.5;
+    background:var(--vscode-sideBar-background);color:var(--vscode-foreground);
+    font-family:var(--vscode-font-family);font-size:var(--vscode-font-size)}
+  h2{font-size:1.15em;margin:0 0 4px}
+  h3{font-size:1em;margin:0 0 4px}
+  .step{border:1px solid var(--vscode-panel-border);border-radius:6px;
+    padding:10px 12px;margin:10px 0}
+  .n{display:inline-block;min-width:1.5em;font-weight:700}
+  .dim{opacity:.8} .ok{color:var(--vscode-testing-iconPassed,#3fb950)}
+  p{margin:4px 0}
+  pre,code{font-family:var(--vscode-editor-font-family);font-size:.92em}
+  pre{white-space:pre-wrap;word-break:break-all;margin:6px 0;padding:6px 8px;
+    background:var(--vscode-textCodeBlock-background);border-radius:4px}
+  button{font:inherit;padding:4px 12px;border:0;border-radius:3px;cursor:pointer;
+    margin-top:6px;background:var(--vscode-button-background);
+    color:var(--vscode-button-foreground)}
+  button:hover{background:var(--vscode-button-hoverBackground)}
+  button.alt{background:var(--vscode-button-secondaryBackground);
+    color:var(--vscode-button-secondaryForeground)}
+</style>
+</head>
+<body>
+  <h2>Get started with AI-Paladin</h2>
+  <p class="dim">The router is not running on this machine. This side bar is
+  its window: the router does the work and the enforcing.</p>
+  <div class="step">
+    <h3><span class="n">1</span>Install the router</h3>
+    ${where}
+    ${found ? "" : '<button id="install">Install&hellip;</button>'}
+  </div>
+  <div class="step">
+    <h3><span class="n">2</span>Start it</h3>
+    <p class="dim">Runs <code>ai-paladin --no-window</code> in a terminal you
+    can see. Stop it there with Ctrl+C.</p>
+    <button id="start" ${found ? "" : 'class="alt"'}>Start AI-Paladin</button>
+  </div>
+  <div class="step">
+    <h3><span class="n">3</span>Set up Ollama and the models</h3>
+    <p class="dim">Opens here by itself once the router is running: it checks
+    this machine, recommends a model for each bot, and asks before each
+    download. No sudo.</p>
+  </div>
+  <div class="step">
+    <h3><span class="n">4</span>Chat</h3>
+    <p class="dim">The chat replaces this page when everything is ready.</p>
+  </div>
+  <p><button class="alt" id="retry">Check again</button></p>
+  <p class="dim">Already running somewhere else on this machine? See the
+  <code>aiPaladin.endpoint</code> setting.</p>
+<script>
+  const vs = acquireVsCodeApi();
+  function on(id, type){
+    const el = document.getElementById(id);
+    if (el) el.addEventListener("click", function(){ vs.postMessage({type: type}); });
+  }
+  on("install", "install"); on("start", "start"); on("retry", "retry");
+</script>
+</body>
+</html>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -193,7 +448,8 @@ function routerOrigin() {
 // messages are relayed between it and this extension. The relay only passes
 // on a message that came from the router's own origin, and only posts to
 // that origin.
-function consoleHtml(url, embed) {
+function consoleHtml(url, embed, page) {
+  const at = page === "setup" ? "/setup" : "/";
   const origin = routerOrigin();
   const csp = [
     "default-src 'none'",
@@ -250,8 +506,8 @@ function consoleHtml(url, embed) {
   const ROUTER = ${JSON.stringify(origin)};
   const EMBED = ${embed ? "true" : "false"};
   const f = document.getElementById("f");
-  const src = ${JSON.stringify(url)} + (EMBED
-    ? "/?embed=vscode&parent=" + encodeURIComponent(location.origin) : "/");
+  const src = ${JSON.stringify(url + at)} + (EMBED
+    ? "?embed=vscode&parent=" + encodeURIComponent(location.origin) : "");
   function ext(){ vs.postMessage({ type: "openExternal" }); }
   document.getElementById("ext").addEventListener("click", ext);
   document.getElementById("ext2").addEventListener("click", ext);
@@ -448,7 +704,12 @@ async function reviewEdit(webview, p) {
 function onMessage(webview, msg) {
   if (!msg || typeof msg.type !== "string") return;
   if (msg.type === "openExternal") openInBrowser();
-  else if (msg.type === "ready") sendWorkspace(webview);
+  else if (msg.type === "ready") {
+    if (msg.page !== "setup") { setupPassed = true; sendWorkspace(webview); }
+  }
+  else if (msg.type === "install") installRouter();
+  else if (msg.type === "start") startRouter();
+  else if (msg.type === "retry") { online = null; schedule(0); }
   else if (msg.type === "edit.proposed") reviewEdit(webview, msg);
 }
 
@@ -466,7 +727,8 @@ const chatProvider = {
   resolveWebviewView: function (view) {
     sideView = view;
     view.webview.options = { enableScripts: true };
-    view.webview.html = consoleHtml(endpoint(), true);
+    if (online === null) view.webview.html = consoleHtml(endpoint(), true);
+    else showSide();
     view.webview.onDidReceiveMessage(function (msg) {
       onMessage(view.webview, msg);
     });
@@ -506,7 +768,20 @@ function focusChat() {
 }
 
 function reloadChat() {
-  if (sideView) sideView.webview.html = consoleHtml(endpoint(), true);
+  online = null;       // decide again what the side bar shows
+  schedule(0);
+}
+
+function openSetup() {
+  wantSetup = true;
+  focusChat();
+  online = null;
+  schedule(0);
+}
+
+function openWalkthrough() {
+  vscode.commands.executeCommand("workbench.action.openWalkthrough",
+                                 WALKTHROUGH, false);
 }
 
 // ---------------------------------------------------------------------------
@@ -529,6 +804,10 @@ function activate(context) {
     vscode.commands.registerCommand("aiPaladin.openInBrowser", openInBrowser),
     vscode.commands.registerCommand("aiPaladin.focusChat", focusChat),
     vscode.commands.registerCommand("aiPaladin.reloadChat", reloadChat),
+    vscode.commands.registerCommand("aiPaladin.installRouter", installRouter),
+    vscode.commands.registerCommand("aiPaladin.startRouter", startRouter),
+    vscode.commands.registerCommand("aiPaladin.openSetup", openSetup),
+    vscode.commands.registerCommand("aiPaladin.getStarted", openWalkthrough),
     vscode.window.registerWebviewViewProvider("aiPaladin.chat", chatProvider, {
       webviewOptions: { retainContextWhenHidden: true },
     }),
@@ -551,7 +830,14 @@ function activate(context) {
       } }
   );
 
-  tick();
+  // The first time the extension runs and no router answers, open the
+  // walkthrough once. Never again after that; the command stays available.
+  tick().then(function () {
+    if (!online && !context.globalState.get("aiPaladin.welcomed")) {
+      context.globalState.update("aiPaladin.welcomed", true);
+      openWalkthrough();
+    }
+  });
 }
 
 function deactivate() {
@@ -563,5 +849,7 @@ function deactivate() {
 module.exports = {
   activate, deactivate,
   // for test/extension.test.js only
-  _test: { locate, reviewEdit, sha256, consoleHtml, proposals },
+  _test: { locate, reviewEdit, sha256, consoleHtml, proposals, installRouter,
+           startRouter, installCommand, startCommand, findRouter, startHtml,
+           managedVenv, q },
 };

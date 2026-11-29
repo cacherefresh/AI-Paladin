@@ -147,7 +147,11 @@ each behind a server-issued confirmation for that one download, and never
 while the sovereign posture is armed. The setup window
 (`ui/demo/setup.html`, `server/setup_flow.py`, `server/window.py`) is a
 browser in app mode, not a GUI toolkit: do not add Tk, Qt or GTK, which
-need system packages and sudo. Do not add a
+need system packages and sudo. The VS Code extension may install and start
+the router, but only by running a command in a visible terminal after a
+click (the install after a modal showing the exact command), never sudo,
+and only from machine-scoped settings a workspace cannot set. It does not
+install Ollama or models itself; that stays behind the router's checks. Do not add a
 download at start-up, on a timer, in a test, or "because the model is
 missing". Agents do not run `ai-paladin setup` or `ollama pull`; the hook
 refuses both. Tests stand in for the network and for Ollama.

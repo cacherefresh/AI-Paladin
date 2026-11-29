@@ -53,6 +53,10 @@ The address is printed in the terminal too, so you can open it yourself.
 The terminal version is also `ai-paladin setup --terminal`. `ai-paladin --no-window`
 (or `AI_PALADIN_NO_WINDOW=1`) starts the router without it.
 
+Starting from VS Code instead? The extension's side bar shows the same
+setup page, and offers to install and start the router first; see
+[vscode/ai-paladin/README.md](vscode/ai-paladin/README.md).
+
 The window and the terminal run the same steps on the same code. Every
 change goes through the router: the API token, a single-use confirmation
 for each download that shows its source and size first, and a refusal
