@@ -149,7 +149,8 @@ jobs:
           sdists = list(dist.glob("*.tar.gz"))
           assert len(wheels) == 1 and len(sdists) == 1, (wheels, sdists)
 
-          forbidden = ("AGENTS.md", "CLAUDE.md", "HANDOFF.md")
+          forbidden = ("AGENTS.md", "CLAUDE.md", "HANDOFF.md",
+                       "DEVELOPER_NOTES.md")
           also_forbid = ("HUMAN_C_SUITE_DOCUMENTATION", "PITCH_DECK")
 
           def leak(names):

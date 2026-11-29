@@ -6,8 +6,8 @@ creating files.
 ## Who works on this repo
 
 This file lives at the repository root, outside the pip package. It is
-not shipped in the wheel or the sdist. The same is true of `CLAUDE.md`
-and `HANDOFF.md`.
+not shipped in the wheel or the sdist. The same is true of `CLAUDE.md`,
+`HANDOFF.md` and `DEVELOPER_NOTES.md`.
 
 Two kinds of tools work on this code:
 
@@ -81,10 +81,27 @@ carries, for example `release/v0.4.0`). From then on:
 
 Bots may open PRs into a release branch (fixes only) and the
 promotion PR from it into `sanctuary`. Only Rob creates and deletes
-release branches, merges, runs workflows and publishes. A GitHub
-ruleset (`release/**/*`, the same as `development`) enforces this:
-updates and deletion are restricted to its bypass list, force pushes
-are blocked, and changes need a reviewed pull request.
+release branches, merges, runs workflows and publishes.
+
+**What GitHub enforces** (rulesets, read 2026-11-29):
+
+- "protect sanctuary": every branch except `feature/**` and
+  `bugfix/**` (so `sanctuary`, `development` and release branches).
+  Updates and deletion only by the bypass list (Rob), no force
+  pushes, changes by pull request with one approval.
+- "release branches are non deletable": `release/**/*`. Updates and
+  deletion restricted, no force pushes.
+- "protect release tags": tags `v*` cannot be deleted, moved or
+  force-updated. Never try to retag a version; the next release is a
+  new `VERSION`.
+
+Do not work around a ruleset (for example by asking for a bypass, or
+by recreating a branch under another name). If a step needs a
+protected branch changed, open the pull request and tell Rob.
+
+The whole pattern, with a diagram and who does each step, is in
+**`DEVELOPER_NOTES.md`** at the repository root. Keep it and this
+section in step when the branching changes.
 
 Before a release branch is merged into `sanctuary`, Rob publishes it
 to TestPyPI and smoke-tests the install on a separate, clean Ubuntu
@@ -292,7 +309,8 @@ VS Code extension and the Ubuntu package must all use that same number.
 
 - The README's logo is loaded by absolute address from the release
   tag (`.../AI-Paladin/v0.4.0/assets/logo/...`), because PyPI shows the
-  README and cannot resolve a path inside the repository. Change the
+  README and cannot resolve a path inside the repository. The tag
+  ruleset keeps that tag in place, so the address keeps working. Change the
   tag in that address when `VERSION` changes; `test_version.py` fails
   until you do. Until the tag is pushed, the image is broken on GitHub
   and TestPyPI; that is expected.

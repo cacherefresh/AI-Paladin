@@ -15,7 +15,7 @@ _AI_PALADIN = Path(__file__).resolve().parents[1]
 _REPO = _AI_PALADIN.parent
 sys.path.insert(0, str(_AI_PALADIN))
 
-REPO_ONLY = ("AGENTS.md", "CLAUDE.md", "HANDOFF.md")
+REPO_ONLY = ("AGENTS.md", "CLAUDE.md", "HANDOFF.md", "DEVELOPER_NOTES.md")
 REPO_ONLY_DIRS = ("assets/",)
 LOGO_FILES = (
     "assets/logo/cacherefresh-logo-512.gif",

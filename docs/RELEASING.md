@@ -121,7 +121,9 @@ updates and deletion are restricted, force pushes are blocked, and a
 change needs a pull request with one approval. Merging into a release
 branch, merging it back into `development`, and deleting it after the
 release all need the ruleset's bypass, which only Rob has. A bot opens
-the pull requests and stops there.
+the pull requests and stops there. Release tags (`v*`) have their own
+ruleset: once pushed, a tag cannot be deleted or moved. The whole
+branching pattern is in `DEVELOPER_NOTES.md`.
 
 Merging a release branch into `sanctuary` does not publish anything.
 Only the `v*` tag starts the production upload, and only after Rob
