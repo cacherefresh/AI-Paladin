@@ -76,12 +76,15 @@ carries, for example `release/v0.4.0`). From then on:
   refuses a release branch whose name does not match `VERSION`.
 - Rob promotes `release/vX.Y.Z` into `sanctuary` (merge commit),
   tags `vX.Y.Z` on sanctuary, and afterwards merges `sanctuary` back
-  into `development` and deletes the release branch. The tag is the
-  permanent record.
+  into `development`.
+- **Release branches are kept forever** (Rob, 2026-11-29). They are
+  never deleted, and the ruleset makes them undeletable. After its
+  release, a release branch takes no more changes; a fix to a released
+  version is a new version with its own release branch.
 
 Bots may open PRs into a release branch (fixes only) and the
-promotion PR from it into `sanctuary`. Only Rob creates and deletes
-release branches, merges, runs workflows and publishes.
+promotion PR from it into `sanctuary`. Only Rob creates release
+branches, merges, runs workflows and publishes.
 
 **What GitHub enforces** (rulesets, read 2026-11-29):
 

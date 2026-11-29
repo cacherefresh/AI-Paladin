@@ -303,7 +303,7 @@ are in `docs/RELEASING.md` and the rules in `AGENTS.md`, "Branches".
 | 9 | Open the promotion PR `release/v0.4.0` into `sanctuary`, label `v0.4.0 release target` | Grok bot (or Rob) |
 | 10 | Merge it with a merge commit | Rob |
 | 11 | On sanctuary: `git tag v0.4.0 && git push origin v0.4.0`; approve the `pypi` environment | Rob |
-| 12 | Merge `sanctuary` back into `development`; delete `release/v0.4.0` | Rob |
+| 12 | Merge `sanctuary` back into `development`. Keep `release/v0.4.0`: release branches stay forever | Rob |
 | 13 | Check `pip install ai-paladin==0.4.0` from PyPI; the README logo appears (it loads from the `v0.4.0` tag, so it is broken until step 11) | Rob |
 | 14 | VS Code Marketplace: `npx @vscode/vsce publish` with a short-lived Marketplace PAT, after step 11 (the extension's Install button installs from PyPI) | Rob |
 

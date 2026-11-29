@@ -103,24 +103,25 @@ Numbered order:
    `v0.4.0`) and push the tag. That is what starts the production
    PyPI release. Rob then approves the `pypi` environment in the
    Actions UI.
-6. Bring the release back into `development` and tidy up:
+6. Bring the release back into `development`:
 
    ```bash
    git switch development && git pull
    git merge --no-ff origin/sanctuary
    git push origin development
-   git push origin --delete release/v0.4.0
    ```
 
-   The `v0.4.0` tag keeps the released code; the branch is no longer
-   needed.
+   Keep `release/v0.4.0`. Release branches stay forever (decided
+   2026-11-29) and the ruleset makes them undeletable. After its
+   release a release branch takes no more changes; a fix to a released
+   version is a new version (`0.4.1`) with its own release branch.
 
 Release branches are protected by the same GitHub ruleset as
 `development` (pattern `release/**/*`, added by Rob 2026-11-29):
 updates and deletion are restricted, force pushes are blocked, and a
 change needs a pull request with one approval. Merging into a release
-branch, merging it back into `development`, and deleting it after the
-release all need the ruleset's bypass, which only Rob has. A bot opens
+branch and merging it back into `development` need the ruleset's
+bypass, which only Rob has. Nobody deletes a release branch. A bot opens
 the pull requests and stops there. Release tags (`v*`) have their own
 ruleset: once pushed, a tag cannot be deleted or moved. The whole
 branching pattern is in `DEVELOPER_NOTES.md`.

@@ -54,8 +54,11 @@ bugfix/c  ─┘        ▲               │   ▲                │
    That starts the production PyPI upload, which waits for his
    approval on the `pypi` environment. Merging does not publish; only
    the tag does.
-7. **Close.** `sanctuary` is merged back into `development`, and the
-   release branch is deleted. The tag is the permanent record.
+7. **Close.** `sanctuary` is merged back into `development`. The
+   release branch stays, as does the tag: release branches are kept
+   forever and the ruleset makes them undeletable. A released branch
+   takes no more changes; a fix to a released version is a new version
+   (`0.4.1`) with its own `release/v0.4.1`, cut from `development`.
 8. **Elsewhere.** The VS Code extension is published to the Marketplace
    after the PyPI upload, since its Install button installs from PyPI.
 
@@ -74,7 +77,7 @@ So:
 - Only someone on the bypass list (Rob) can merge into `sanctuary`,
   `development` or a release branch, or delete one. A bot opens pull
   requests and stops there.
-- Only Rob creates and deletes release branches.
+- Only Rob creates release branches, and nobody deletes them.
 - A release tag, once pushed, stays exactly where it is. That protects
   what was published, and the logo links below.
 - `feature/...` and `bugfix/...` branches are unprotected working
@@ -118,7 +121,8 @@ https://raw.githubusercontent.com/cacherefresh/AI-Paladin/v0.4.0/assets/logo/ai-
 
 - Pointing at the tag, not a branch, means each version's PyPI page
   keeps its own logo, and a later logo change does not alter old
-  pages. Release branches are deleted after the release; tags are not.
+  pages. A tag is fixed to one commit; a branch, even a kept one, is a
+  name that could in principle move.
 - The tag ruleset above keeps those tags from being deleted or moved,
   so the address keeps working.
 - When `VERSION` changes, change the tag in that address too;
@@ -135,7 +139,8 @@ https://raw.githubusercontent.com/cacherefresh/AI-Paladin/v0.4.0/assets/logo/ai-
 |---|---|---|
 | Feature and bugfix branches, pull requests | yes | yes |
 | Review and merge any pull request | yes | no |
-| Create or delete a release branch | yes | no |
+| Create a release branch | yes | no |
+| Delete a release branch | no one: they are kept forever | no |
 | Run the Release workflow | yes | no (the bot's GitHub App cannot start workflows) |
 | Test on the clean Ubuntu machine | yes | no |
 | Push a release tag, approve the PyPI upload | yes | no |
