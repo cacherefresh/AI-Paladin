@@ -192,22 +192,25 @@ These need a running Ollama, a network download or a VS Code window,
 which the session that wrote the code did not use. Each is a check,
 not new code, unless it fails.
 
-1. **Measure the US clerk models.** The clerk's default moved from
-   `qwen3:0.6b` to the first installed US clerk model in
-   `models/catalog.yaml` (`granite4:350m`, then `granite4:micro`,
-   `phi4-mini`). Their triage accuracy and speed on this hardware are
-   not measured. Pull the candidates (a person does this: `ollama
-   pull granite4:350m`, or the dashboard's Download button), run the
-   triage prompts, record the results in `bench/`, and reorder the
-   catalog's clerk entries if the numbers say so. The same for
+1. **US clerk models: measured 2026-11-29** with
+   `bench/clerk_triage.py` (50 labelled requests, the clerk's own
+   prompt; results in `bench/clerk_results.jsonl`): `granite4:micro`
+   40/50 at 170 ms median, `phi4-mini` 35/50 at 251 ms,
+   `qwen3:0.6b` (the old clerk) 19/50 at 166 ms, `granite4:350m`
+   14/50 at 136 ms. The catalog's clerk entries are reordered to
+   match, so `granite4:micro` is recommended. Limits: a 50-request
+   bench set, not real traffic, on one machine. Still open:
    `granite-embedding:30m` and a `sentry_threshold`, if a US-vendor
-   sentry is wanted beyond `all-minilm`.
-2. **Check three Ollama behaviours the code assumes**, against the
+   sentry is wanted beyond `all-minilm`. Also worth a look: every
+   model sent several `qa.answer` requests to the wrong label, which
+   points at the clerk's prompt, not the model.
+2. **Check two Ollama behaviours the code assumes**, against the
    installed version: (a) two bots on one model with the same
-   load-time options do not make it reload; (b) `/api/ps` reports
-   `context_length` (the K/V figures fall back to an assumed context
-   if not, and say so); (c) `OLLAMA_KV_CACHE_TYPE=q8_0` with
-   `OLLAMA_FLASH_ATTENTION=1` lowers the memory `/api/ps` reports.
+   load-time options do not make it reload; (c) `OLLAMA_KV_CACHE_TYPE=q8_0`
+   with `OLLAMA_FLASH_ATTENTION=1` lowers the memory `/api/ps` reports
+   (needs the service's environment changed, which takes an
+   administrator here). Confirmed 2026-11-29 on Ollama 0.30.10:
+   (b) `/api/ps` reports `context_length`.
 3. **Run `ai-paladin setup` for real** on a machine without Ollama
    (the release gate machine is the place): the archive URL, the
    `sha256sum.txt` format and unpacking with `tar --zstd` are from

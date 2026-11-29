@@ -218,9 +218,9 @@ class SetBotTests(Base):
         self.assertIsNone(bots.settings()["bots"]["engineer"].get("ram_gb"))
 
     def test_clearing_a_model_returns_to_the_default(self):
-        bots.set_bot("clerk", {"model": "granite4:micro"})
+        bots.set_bot("clerk", {"model": "granite4:350m"})
         bots.set_bot("clerk", {"model": None})
-        self.assertEqual(bots.effective("clerk")["model"], "granite4:350m")
+        self.assertEqual(bots.effective("clerk")["model"], "granite4:micro")
 
 
 class CustomModelTests(Base):

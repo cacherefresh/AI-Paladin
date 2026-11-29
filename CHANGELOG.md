@@ -28,7 +28,10 @@ over which model each bot runs and on what resources. Built on
   before a request, and for downloads. It checks the recorded origin,
   not where weights came from. On an upgraded machine the old clerk
   model (`qwen3:0.6b`, Alibaba) is stopped until a US clerk model is
-  installed; the keyword gate runs without it. Switching the rule off
+  installed; the keyword gate runs without it. The recommended clerk is
+  `granite4:micro`: on `bench/clerk_triage.py` (50 labelled requests,
+  one machine) it labelled 40 right at 170 ms median, against 19 at
+  166 ms for `qwen3:0.6b`. Switching the rule off
   takes a confirmation, is audited, and is reported at boot as WEAKENED.
 - **"The server never downloads a model" is now "never unasked".** A
   greyed-out model has a Download button; the download starts only

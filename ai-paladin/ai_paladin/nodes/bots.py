@@ -11,7 +11,7 @@ the dashboard:
 
     bots:
       engineer: {model: gpt-oss:20b, cores: 12, gpu_pct: 100, ram_gb: 24, ctx: 8192}
-      clerk:    {model: granite4:350m}
+      clerk:    {model: granite4:micro}
     gpu: true               # one switch for every bot; false forces CPU
     kv_cache: f16           # f16 | q8_0 | q4_0 (see ai_paladin/nodes/ollama_service.py)
     model_origin: {restrict: false}     # only if policy.yaml does not lock it

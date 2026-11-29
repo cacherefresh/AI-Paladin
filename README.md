@@ -32,7 +32,7 @@ by itself when you run `ai-paladin` and Ollama or a bot's model is missing.
  │ 1 This machine     ✓ 12 cores · 92 GB · 8 GB GPU │
  │ 2 Ollama           [ Install Ollama ]            │
  │ 3 A model per bot  sentry   all-minilm      ✓    │
- │                    clerk    granite4:350m [Download]
+ │                    clerk    granite4:micro [Download]
  │                    engineer gpt-oss:20b     ✓    │
  │ 4 Done             [ Open the console ]          │
  └──────────────────────────────────────────────────┘
@@ -206,7 +206,7 @@ The router is a small org chart of **bots**, each running one local model:
 | Bot | Job | Default model |
 |---|---|---|
 | `sentry` | Semantic gate: catches a protected term that was reworded | `all-minilm` |
-| `clerk` | Triage: labels each task | the first installed US clerk model in the catalog (`granite4:350m`) |
+| `clerk` | Triage: labels each task | the first installed US clerk model in the catalog (`granite4:micro`, the most accurate of those measured)  |
 | `engineer` | The on-prem model that answers | `gpt-oss:20b` |
 
 Each bot has its own row of controls. What each one really does:
@@ -357,7 +357,7 @@ ollama ps        # what is loaded, and how much memory each takes
 | Model | Download | Role |
 |---|---|---|
 | `all-minilm` | 0.05 GB | sentry |
-| `granite4:350m` | 0.7 GB | clerk |
+| `granite4:micro` | 2.1 GB | clerk |
 | `gpt-oss:20b` | 13.8 GB | default on-prem model |
 | `devstral-small-2` | 15.2 GB | picker option (Mistral, France: not selectable while the US-only rule is on) |
 | `gemma4:26b` | 18.7 GB | picker option |

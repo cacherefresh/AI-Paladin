@@ -188,24 +188,6 @@ models:
 
   # --- clerk: small and fast, runs on every task --------------------------
 
-  - id: granite4:350m
-    name: Granite 4 Nano 350M
-    vendor: IBM
-    origin: US
-    labels: []
-    roles: [clerk]
-    params_b: 0.35
-    active_b: 0.35
-    weights_gb: 0.7
-    capabilities: [tools]
-    think: null
-    max_tokens: 64
-    license: Apache-2.0
-    license_url: https://ollama.com/library/granite4
-    notes: >
-      The smallest US-vendor model that follows a one-word classification
-      instruction. Candidate replacement for the clerk.
-
   - id: granite4:micro
     name: Granite 4 Micro (3B)
     vendor: IBM
@@ -221,9 +203,11 @@ models:
     license: Apache-2.0
     license_url: https://ollama.com/library/granite4
     notes: >
-      Large enough to answer short questions, small enough to triage. One
-      copy in memory can serve both the clerk and the on-prem bot on a small
-      machine.
+      The recommended clerk. Measured 2026-11-29 on a Ryzen AI 9 HX 370
+      with bench/clerk_triage.py: 40 of 50 triage requests right (80%),
+      median 170 ms. That is a 50-request bench set, not real traffic. One
+      copy in memory can serve both the clerk and the on-prem bot on a
+      small machine.
 
   - id: phi4-mini:latest
     name: Phi-4 mini (3.8B)
@@ -240,7 +224,29 @@ models:
     license: MIT
     license_url: https://huggingface.co/microsoft/Phi-4-mini-instruct
     notes: >
-      MIT-licensed small model with tool calling.
+      MIT-licensed small model with tool calling. As a clerk, measured
+      2026-11-29 (bench/clerk_triage.py): 35 of 50 right (70%), median
+      251 ms.
+
+  - id: granite4:350m
+    name: Granite 4 Nano 350M
+    vendor: IBM
+    origin: US
+    labels: []
+    roles: [clerk]
+    params_b: 0.35
+    active_b: 0.35
+    weights_gb: 0.7
+    capabilities: [tools]
+    think: null
+    max_tokens: 64
+    license: Apache-2.0
+    license_url: https://ollama.com/library/granite4
+    notes: >
+      The smallest US-vendor clerk, for machines with very little memory.
+      Fast but inaccurate: measured 2026-11-29 (bench/clerk_triage.py) at
+      14 of 50 right (28%), median 136 ms - below the old qwen3:0.6b clerk.
+      Listed after the models that triage better.
 
   - id: qwen3:0.6b
     name: Qwen3 0.6B
@@ -257,8 +263,9 @@ models:
     license: Apache-2.0
     license_url: https://huggingface.co/Qwen/Qwen3-0.6B
     notes: >
-      The clerk through v0.3: 124 tok/s, measured. Not a US vendor, so it
-      cannot be selected while the American-only rule is on.
+      The clerk through v0.3: 124 tok/s, measured; 19 of 50 right (38%),
+      median 166 ms, on bench/clerk_triage.py (2026-11-29). Not a US
+      vendor, so it cannot be selected while the American-only rule is on.
 
   # --- sentry: embedding models -------------------------------------------
 

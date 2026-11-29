@@ -8,6 +8,8 @@ bench.py              measure this machine; appends to results.jsonl
 project.py            the scaling model; writes projection.json
 make_chart.py         renders projection.json -> scaling_chart.svg
 results.jsonl         measured runs, append-only
+clerk_triage.py       triage accuracy and time per clerk model
+clerk_results.jsonl   those runs, append-only
 projection.json       derived figures the deck cites
 ```
 
@@ -81,3 +83,22 @@ and a larger model later.
 The 8 GB card is still worth benchmarking — a real 1.3× measurement is more
 persuasive than a modelled one, and it validates the model's prediction, which
 is itself a good thing to be able to show.
+
+## Clerk models
+
+`clerk_triage.py` sends the clerk's own prompt for 50 labelled requests
+(five per label) to each model and scores the labels with the clerk's own
+parsing. It compares models on the same questions; it is not a measure of
+accuracy on real traffic.
+
+Measured 2026-11-29, AMD Ryzen AI 9 HX 370, Ollama 0.30.10:
+
+| Model | Vendor | Right of 50 | Median | First request (includes load) |
+|---|---|---|---|---|
+| `granite4:micro` | IBM (US) | 40 (80%) | 170 ms | 1657 ms |
+| `phi4-mini` | Microsoft (US) | 35 (70%) | 251 ms | 2185 ms |
+| `qwen3:0.6b` | Alibaba (CN) | 19 (38%) | 166 ms | 1674 ms |
+| `granite4:350m` | IBM (US) | 14 (28%) | 136 ms | 1060 ms |
+
+The catalog lists clerk models in this order of accuracy among those the
+origin rule allows. `--pull` downloads missing tags; a person decides that.
