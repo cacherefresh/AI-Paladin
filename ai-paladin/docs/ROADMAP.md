@@ -1152,8 +1152,10 @@ Each step is one commit with its tests. Steps marked **(gate)** change a
 gate file or the hook and need Rob's review. Nothing in this list blocks
 an install.
 
-- [ ] 0. Open questions for v0.5.0 settled (see the end of this
-      section; working answers are recorded there).
+- [ ] 0. **Before any code: ask Rob the tabled v0.5.0 question again**
+      (question 4, the offline database; see the end of this section).
+      Rob tabled it on 2026-11-29 to finish v0.4.0 first. Do not treat the
+      working answer as his decision.
 - [ ] 1. `bus/packages.py`: the `packages.jsonl` writer and reader, the
       record format above, log rotation in line with the other logs.
       `/api/metrics` lists the file.
@@ -1238,8 +1240,11 @@ Built on v0.5.0, to the decisions recorded under "Install guard" and
 block, a maximum-level drop-down, blue border when blocking and red when
 not, and the same again for system packages.
 
-- [ ] 0. Open questions for v0.6.0 settled, using the v0.5.0 log's
-      `would_block_at` figures to choose the default level.
+- [ ] 0. **Before any code: ask Rob the tabled v0.6.0 questions again**
+      (questions 8, 9 and 10; see the end of this section), bringing the
+      v0.5.0 log's `would_block_at` figures for the default level. Rob
+      tabled them on 2026-11-29. Do not treat the working answers as his
+      decisions.
 - [ ] 1. **(gate)** Install guard: `install_guard` (`mode`,
       `max_allowed`, `lock`) in `policy.yaml`; `POST /api/vulns/check` on
       the router; the hook asks it for each package in an install command
@@ -1277,8 +1282,14 @@ not, and the same again for system packages.
 
 ### Open questions for Rob
 
-**For v0.5.0.** All decided except question 4, where the recommendation
-is the working answer.
+**Tabled (Rob, 2026-11-29).** The undecided questions below (4, and 8 to
+10) are set aside until work on each release begins, so v0.4.0 can be
+finished first. They are to be **asked again at that point**: question 4
+when v0.5.0 starts, questions 8 to 10 when v0.6.0 starts. That is step 0
+of each todo list. The working answers are recommendations to bring to
+that conversation, not decisions.
+
+**For v0.5.0.** All decided except question 4, which is tabled.
 
 1. **What to scan by default. Decided (Rob, 2026-11-29):** all three
    project scopes - the package log, the registered project folder, and
@@ -1290,7 +1301,7 @@ is the working answer.
 3. **Blocking installs. Decided (Rob, 2026-11-29):** log only in v0.5.0;
    the install guard is v0.6.0.
 4. **Offline database** for sovereign nodes (import an OSV export by
-   hand). Working answer: a follow-up, not in v0.5.0.
+   hand). **Tabled; re-ask when v0.5.0 starts.** Working answer: a follow-up, not in v0.5.0.
 5. **`fixable_only` for system packages. Decided (Rob, 2026-11-29):** on. Most
    machines carry dozens of system CVEs the distribution has not fixed or
    has judged minor; counting them would leave the chip red with nothing
@@ -1303,8 +1314,8 @@ is the working answer.
 
 **For v0.6.0 (the install guard).** Decided: a toggle, default block, a
 maximum-level drop-down, the colour rules, and the same for system
-packages. Working answers for the rest, to be confirmed against what the
-v0.5.0 log shows:
+packages. The rest are **tabled; re-ask when v0.6.0 starts**, with what
+the v0.5.0 log shows:
 
 8. **The default for `max_allowed`.** Working answer: `medium` (blocks
    high and critical, 7.0 and up). `high` blocks only critical and

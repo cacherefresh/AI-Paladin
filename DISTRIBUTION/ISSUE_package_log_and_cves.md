@@ -130,7 +130,11 @@ Two releases, after v0.4.0 is merged. Full design and limits:
 - System findings count only when a fix is available (switchable).
 - The top bar shows project and system scores side by side.
 
-## Still open
+## Tabled, to ask again when work starts
+
+Set aside by Rob on 2026-11-29 so v0.4.0 can be finished first. Question 1
+is asked again when v0.5.0 starts; questions 2 to 4 when v0.6.0 starts.
+The working answers are recommendations, not decisions.
 
 1. Offline vulnerability database for sovereign nodes (working answer: a
    later release).

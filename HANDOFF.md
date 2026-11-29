@@ -259,8 +259,12 @@ severity drop-down, the same for system packages) is v0.6.0. All four
 scan scopes are on by default and each has a switch. The scan sends
 nothing in the sovereign posture, and the README must say so. System
 findings count only when a fix exists, and the top bar shows project
-and system scores side by side. Still open: the offline database, and
-three v0.6.0 questions with working answers in the plan.
+and system scores side by side.
+
+Tabled by Rob, to be asked again and not assumed: the offline database
+(ask when v0.5.0 work begins), and three install-guard questions (ask
+when v0.6.0 work begins). They are step 0 of each todo list; the
+working answers in the plan are recommendations only.
 
 ### (f) Ubuntu PPA
 
