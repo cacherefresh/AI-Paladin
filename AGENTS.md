@@ -24,6 +24,9 @@ They follow the same rules:
   `sanctuary` or `development` directly, and they never publish to
   PyPI, TestPyPI, a PPA or the VS Code Marketplace. How Rob publishes
   the pip package is in `docs/RELEASING.md`.
+- Every pull request gets exactly one release-target label, such as
+  `v0.4.0 release target`. A bot that opens a PR applies it itself
+  when it can. See "Release-target labels on pull requests" below.
 - Do not edit `router/keywords.yaml`, `router/policy.yaml` or
   `security/policies/` to make a test pass. See "The gates are data,
   not prose" below.
@@ -93,9 +96,15 @@ Rules:
   `v<VERSION> release target`.
 - Other labels (`enhancement`, `bug`, `documentation`, `Distribution`)
   may be added beside the release target.
+- A bot that opens the PR applies the label when it opens it. The Grok
+  bot acting as `ai-paladin-lead-engineer-bot` needs the GitHub App's
+  pull-request (or issues) write permission for that; labels are set
+  through the issues API.
+- Whoever opens the PR also names the label in the first line of the
+  description (`Release target: v0.4.0`). That keeps the target visible
+  if the label could not be applied, and lets Rob check it at merge.
 - An agent that cannot apply labels itself (no `gh`, or no permission)
-  names the label in the first line of the PR description and in its
-  message to Rob, so he applies it when he opens or merges the PR.
+  says so in its message to Rob, so he applies it when he merges.
 - The issue for a release's work carries the same label.
 
 ## Scratch notes go in `TEMPORARY/TEMP_NOTES.md`
