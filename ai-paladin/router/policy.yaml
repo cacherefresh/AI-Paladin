@@ -313,4 +313,10 @@ notifications:
     - id: models.download
       label: A model download was started, finished or refused
       severity: warning
+    - id: workspace.changed
+      label: The editor's project folder was registered or refused
+      severity: info
+    - id: edits
+      label: An edit was proposed, accepted, rejected or not shown
+      severity: info
   sink: logs/notifications.jsonl

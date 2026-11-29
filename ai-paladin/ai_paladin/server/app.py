@@ -24,6 +24,9 @@ Endpoints
                                 or the model-origin rule
     POST /api/models/pull       download one model, after a confirmation;
                                 refused while the sovereign posture is armed
+    POST /api/workspace         register the editor's project folder as a corpus
+    POST /api/edits/result      the editor reports what a person did with a
+                                proposed edit (the router never writes files)
     POST /api/models/custom     add a model to custom_models.yaml
     POST /api/models/custom/remove
 """
@@ -42,6 +45,7 @@ from ai_paladin.bigai import simulated as bigai
 from ai_paladin.bus import metrics
 from ai_paladin.bus import notifications as bus
 from ai_paladin.nodes import bots
+from ai_paladin.nodes import edits
 from ai_paladin.nodes import ollama_service
 from ai_paladin.nodes import ollama_worker
 from ai_paladin.nodes import web_tools
@@ -53,7 +57,8 @@ from ai_paladin.server import api_guard
 from ai_paladin.server import downloads
 from ai_paladin.server import hwprobe
 from ai_paladin.server import kvstats
-from ai_paladin.router.classifier import CORPORA, Config, list_corpus_files
+from ai_paladin.router.classifier import (CORPORA, Config, list_corpus_files,
+                                          register_workspace)
 
 from ai_paladin import __version__, config_layers
 from ai_paladin.paths import CONFIG_DIR, LOG_DIR, shipped, user_config
@@ -585,7 +590,9 @@ def execute(decision: dict, prompt: str, corpus_id: str):
                     ollama_worker.run(prompt, CFG, task_id, staged_files=staged,
                                       corpus_id=corpus_id, model=model,
                                       internet=net, toggles=toggles,
-                                      options=bots.options("engineer", model))
+                                      options=bots.options("engineer", model),
+                                      edits_root=(CORPORA.get(corpus_id) or {}).get("root")
+                                      if decision.get("edits") else None)
             else:
                 staged = decision.get("staged", {})
                 # Order matters: ask the guard before writing the receipt. An
@@ -850,6 +857,36 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as exc:
                 return self._send(400, {"error": str(exc)})
 
+        # --- the editor's project folder, read through the usual gates ---
+        if p == "/api/workspace":
+            try:
+                spec = register_workspace(data.get("root"))
+            except ValueError as exc:
+                bus.notify("workspace.changed", "Project folder refused",
+                           "%s. Asked by %s." % (exc, self._actor()),
+                           severity="warning")
+                return self._send(400, {"error": str(exc)})
+            count = len(list_corpus_files(spec["id"]))
+            bus.notify("workspace.changed", "Project folder registered",
+                       "%s (%d readable files%s). Its files are read through "
+                       "the keyword gate, the protected paths and credential "
+                       "withholding, like any corpus. Registered by %s."
+                       % (spec["root"], count,
+                          ", capped" if count >= spec["max_files"] else "",
+                          self._actor()),
+                       severity="info", root=spec["root"])
+            return self._send(200, {"corpus": {
+                "id": spec["id"], "label": spec["label"], "root": spec["root"],
+                "safe": spec["safe"], "file_count": count}})
+
+        if p == "/api/edits/result":
+            try:
+                return self._send(200, edits.record_result(
+                    str(data.get("id") or ""), str(data.get("outcome") or ""),
+                    str(data.get("detail") or "")[:300], self._actor()))
+            except ValueError as exc:
+                return self._send(400, {"error": str(exc)})
+
         if p in ("/api/models/custom", "/api/models/custom/remove"):
             try:
                 if p.endswith("/remove"):
@@ -895,6 +932,9 @@ class Handler(BaseHTTPRequestHandler):
             # Snapshot the on-prem model and internet access the task will run
             # with, after precedence, so the receipt says what actually applied.
             if d["target"] == "onprem":
+                # Edit proposals only ever come from the on-prem model, and
+                # only when the client asked for them on this task.
+                d["edits"] = bool(data.get("edits"))
                 d["onprem_model"] = selected_model()["id"]
                 d["internet"] = effective_internet(
                     protected=bool(d["classification"]["matched"]),

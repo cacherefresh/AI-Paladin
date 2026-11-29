@@ -150,6 +150,22 @@
   .copy:hover{color:var(--accent);border-color:var(--accent)}
   .est{color:var(--warn)}
 
+  /* ---------- proposed edits ---------- */
+  .edit{border:1px solid #1e3348;border-radius:10px;margin:9px 0;overflow:hidden;
+        background:#0c1620}
+  .edit.bad{border-color:#4b1f1f;background:#1a0f0f}
+  .ehd{display:flex;gap:10px;align-items:center;padding:9px 12px;flex-wrap:wrap}
+  .ehd b{font-family:var(--mono);font-size:12px;color:#8ecbf0;overflow-wrap:anywhere}
+  .ehd .cnt{font-family:var(--mono);font-size:11px;color:var(--muted)}
+  .ehd .sp{flex:1}
+  .est8{font-family:var(--mono);font-size:10.5px;color:var(--muted)}
+  .est8.ok{color:var(--onprem)} .est8.no{color:var(--crit)}
+  .diff{margin:0;padding:9px 12px;border-top:1px solid var(--line);background:#070b10;
+        font-family:var(--mono);font-size:11.5px;line-height:1.5;overflow-x:auto;
+        max-height:320px;overflow-y:auto;white-space:pre}
+  .diff .a{color:#86efac} .diff .d{color:#fca5a5} .diff .h{color:#67e8f9}
+  .chk{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--muted)}
+
   /* ---------- in-page confirmation (works inside an editor webview) ---------- */
   .ask{position:fixed;inset:0;background:rgba(3,7,12,.82);display:none;z-index:60;
        align-items:center;justify-content:center;padding:20px}
@@ -533,6 +549,8 @@
         <div class="crow">
           <span>Corpus</span>
           <select id="corpus"></select>
+          <label class="chk" title="Ask the on-prem model to propose file changes as diffs. Nothing is written until a person accepts one in the editor.">
+            <input type="checkbox" id="editsChk"> propose edits</label>
           <span style="opacity:.4">|</span>
           <button class="try" data-p="Fix the loyalty discount bug in the pricing engine margin model">pricing engine &rarr; protected</button>
           <button class="try" data-p="There is an off-by-one bug in business_days_between in date_utils. Fix it.">date_utils bug &rarr; clean</button>
@@ -748,6 +766,10 @@ async function boot(){
   poll(); pollNtf(); pollMetrics(); loadOrg(); pollPosture(); pollOnprem();
   pollBots();
   greet();
+
+  /* In the editor's side bar, edits are what the panel is for. */
+  $("#editsChk").checked = !!PARENT;
+  toHost({type: "ready"});
 
   /* Deep link: /?mode=sovereign opens straight into a posture. Same code path
      as clicking the button - it POSTs, it audits, and defaults.lock_mode still
@@ -1074,7 +1096,10 @@ function startStream(d){
   $("#mSplit").textContent = stats.local + " / " + stats.escalated;
 }
 
+/* An edit block in the answer is shown as its own diff card, not as text. */
+const EDIT_RE = /^<{7} SEARCH[ \t]+([^\n]+)\n[\s\S]*?^>{7} REPLACE[ \t]*$/gm;
 function md(t){
+  t = t.replace(EDIT_RE, (_, p) => "[proposed edit to " + p.trim() + " - see the diff below]");
   return esc(t)
     .replace(/```(\w*)\n?([\s\S]*?)```/g, (_,l,c)=>`<pre>${c}</pre>`)
     .replace(/`([^`\n]+)`/g, "<code>$1</code>")
@@ -1115,6 +1140,18 @@ function handle(e){
     streamEl.parentNode.insertBefore(line, streamEl);
   }
   else if(e.kind === "pull"){ onPull(e); }
+  else if(e.kind === "edit"){ onEdit(e); }
+  else if(e.kind === "edit_rejected"){
+    add("agent", `<div class="edit bad"><div class="ehd"><b>${esc(e.path)}</b>
+      <span class="est8 no">not shown as an edit &mdash; ${esc(e.reason)}</span></div></div>`);
+  }
+  else if(e.kind === "edit_result"){
+    const el = document.querySelector(`[data-edit="${CSS.escape(e.id)}"] .est8`);
+    if(el){ el.className = "est8 " + (e.outcome === "accepted" ? "ok" : "no");
+      el.textContent = ({accepted: "accepted - applied by the editor",
+        rejected: "rejected - nothing was changed",
+        failed: "not applied"}[e.outcome] || e.outcome) + (e.detail ? " (" + e.detail + ")" : ""); }
+  }
   else if(e.kind === "timing" && e.metric === "first_token_s"){
     $("#mTtft").textContent = e.value + " s" + (e.simulated ? " (modelled)" : "");
   }
@@ -1213,7 +1250,8 @@ async function send(){
 
   const d = await (await fetch("/api/classify", {
     method:"POST", headers:{"Content-Type":"application/json"},
-    body: JSON.stringify({prompt, mode: MODE, corpus: CORPUS})
+    body: JSON.stringify({prompt, mode: MODE, corpus: CORPUS,
+                          edits: $("#editsChk").checked})
   })).json();
 
   if(d.requires_confirmation) showGate(d);
@@ -1265,6 +1303,73 @@ $("#btnDeny").onclick = () => {
   $("#send").disabled = false; pending = null;
 };
 
+/* ---------- proposed edits, and the editor that applies them ---------- */
+/* The router proposes; it never writes a file. Inside the VS Code side bar
+   the proposal is handed to the extension, which shows a diff and applies it
+   only when a person accepts. In a plain browser there is nothing that can
+   apply it, so the card offers the new file to copy.
+
+   Messages to and from the extension are bound to an editor-webview origin:
+   a web page that framed this console could not receive a proposal (which
+   contains file contents) or tell this page to register a folder. */
+const EMBED_MODE = new URLSearchParams(location.search).get("embed") || "";
+const PARENT = (() => {
+  const p = new URLSearchParams(location.search).get("parent") || "";
+  return EMBED_MODE === "vscode" && /^vscode-webview:\/\/[a-z0-9-]+$/i.test(p) ? p : "";
+})();
+function toHost(msg){ if(PARENT && window.parent !== window) window.parent.postMessage(msg, PARENT); }
+
+function diffHtml(diff){
+  return diff.split("\n").map(l => {
+    const c = l.startsWith("+++") || l.startsWith("---") || l.startsWith("@@") ? "h"
+            : l.startsWith("+") ? "a" : l.startsWith("-") ? "d" : "";
+    return c ? `<span class="${c}">${esc(l)}</span>` : esc(l);
+  }).join("\n");
+}
+
+const EDITS = {};
+function onEdit(e){
+  EDITS[e.id] = e;
+  const el = add("agent", `<div class="edit" data-edit="${esc(e.id)}">
+    <div class="ehd"><b>${esc(e.path)}</b>
+      <span class="cnt">${e.new_file ? "new file" : ""} +${e.added} &minus;${e.removed}</span>
+      <span class="sp"></span>
+      <span class="est8">${PARENT ? "sent to the editor for review" : "proposal only - nothing is written"}</span>
+      ${PARENT ? `<button class="dl" data-review="${esc(e.id)}">Review in editor</button>`
+               : `<button class="dl" data-copyedit="${esc(e.id)}">Copy new file</button>`}
+    </div><pre class="diff">${diffHtml(e.diff)}</pre>
+    ${PARENT ? "" : `<div class="note" style="padding:0 12px 9px">To accept or reject this as a
+      diff in your editor, use the AI-Paladin side bar in VS Code. This page cannot change files.</div>`}</div>`);
+  const send = () => toHost({type: "edit.proposed", id: e.id, root: e.root, path: e.path,
+    new_file: e.new_file, before_sha256: e.before_sha256, after: e.after,
+    added: e.added, removed: e.removed});
+  const rv = el.querySelector("[data-review]"); if(rv){ rv.onclick = send; send(); }
+  const cp = el.querySelector("[data-copyedit]");
+  if(cp) cp.onclick = () => { try{ navigator.clipboard.writeText(e.after); cp.textContent = "copied"; }
+                              catch(err){ cp.textContent = "copy failed"; } };
+}
+
+window.addEventListener("message", async ev => {
+  if(!PARENT || ev.source !== window.parent || ev.origin !== PARENT) return;
+  const m = ev.data || {};
+  if(m.type === "workspace" && typeof m.root === "string"){
+    const r = await fetch("/api/workspace", {method:"POST", body: JSON.stringify({root: m.root})});
+    const st = await r.json();
+    if(!r.ok){ say("Project folder not registered", st.error || "refused"); return; }
+    const c = st.corpus;
+    CFG.corpora = CFG.corpora.filter(x => x.id !== c.id).concat([c]);
+    CORPUS = c.id; renderCorpora();
+    say("Working in " + c.root, c.file_count + " readable files. They are read through the "
+      + "keyword gate, protected paths and credential withholding.", "local");
+  }
+  else if(m.type === "edit.result" && m.id){
+    fetch("/api/edits/result", {method:"POST",
+      body: JSON.stringify({id: m.id, outcome: m.outcome, detail: m.detail || ""})});
+  }
+  else if(m.type === "open"){ location.search = "?embed=vscode&parent=" + encodeURIComponent(PARENT)
+      + "&open=" + encodeURIComponent(m.what || ""); }
+});
+
 /* ---------- in-page confirmation ---------- */
 /* window.confirm() does nothing inside an editor webview, so the console
    asks with its own dialog. Saying yes here is still not what the router
@@ -1293,7 +1398,7 @@ function say(title, text, kind){
 }
 
 /* ---------- Settings and Metrics: fold away, remember ---------- */
-const EMBED = new URLSearchParams(location.search).get("embed") || "";
+const EMBED = EMBED_MODE;
 function menuGet(k, dflt){
   try{ const v = localStorage.getItem("aip." + k); return v === null ? dflt : v === "1"; }
   catch(err){ return dflt; }

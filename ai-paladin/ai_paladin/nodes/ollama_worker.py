@@ -233,7 +233,7 @@ def _post_chat(endpoint, payload, stream, task_id, started, timing):
 
 def run(prompt: str, cfg, task_id: str, staged_files=None, corpus_id="alpha-ip",
         model: dict = None, internet: str = "off", max_tokens: int = None,
-        toggles: dict = None, options: dict = None):
+        toggles: dict = None, options: dict = None, edits_root: str = None):
     """
     Execute a task on-prem. Blocking; call it on a thread.
 
@@ -365,6 +365,12 @@ def run(prompt: str, cfg, task_id: str, staged_files=None, corpus_id="alpha-ip",
     system = BASE_PROMPT.format(name=name) + INTERNET_PROMPT.get(
         internet, INTERNET_PROMPT["off"]).format(
         accounts=", ".join(web_tools.account_names()) or "none configured")
+    if edits_root:
+        # Reviewed edits (ai_paladin/nodes/edits.py): the model may PROPOSE
+        # changes as edit blocks. Nothing in the router writes a file.
+        from ai_paladin.nodes import edits
+        system += edits.PROMPT
+        max_tokens = max(max_tokens, 2400)   # an edit block needs room
     messages = [{"role": "system", "content": system},
                 {"role": "user", "content": full_prompt}]
 
@@ -441,6 +447,8 @@ def run(prompt: str, cfg, task_id: str, staged_files=None, corpus_id="alpha-ip",
         # Be explicit rather than trailing off mid-sentence. The cap is a
         # deliberate demo-pacing choice, set per model in models/catalog.yaml.
         stream.emit("\n\n_[output capped at %d tokens]_" % max_tokens)
+    if edits_root:
+        edits.propose("".join(stream.display), edits_root, task_id, corpus_id)
     _phase(task_id, "idle", "Task complete")
     bus.emit("done", task_id=task_id, source="onprem",
              elapsed_s=round(elapsed, 2), first_token_s=ttft,

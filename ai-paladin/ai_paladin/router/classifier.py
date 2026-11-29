@@ -98,6 +98,52 @@ CORPORA = {
 }
 
 
+# A project folder registered by the editor extension (POST /api/workspace).
+# It replaces any earlier one: there is one "workspace" corpus at a time.
+WORKSPACE_ID = "workspace"
+WORKSPACE_MAX_FILES = 6000
+_NEVER_A_WORKSPACE = ("/", "/etc", "/usr", "/var", "/proc", "/sys", "/dev",
+                      "/boot", "/bin", "/sbin", "/lib", "/root", "/home", "/tmp")
+
+
+def register_workspace(root: str) -> dict:
+    """
+    Make `root` the "workspace" corpus, so its files are read through the
+    same gates as any other corpus (keyword scan, protected paths,
+    credential withholding). Raises ValueError with the reason to refuse.
+
+    Refused: a path that is not an existing folder; the filesystem root, a
+    system folder, or the home folder itself (too broad to be a project);
+    and AI-Paladin's own settings and log folders or anything holding
+    credentials directly (~/.ssh, ~/.aws, ~/.config).
+    """
+    if not isinstance(root, str) or not root.strip() or "\0" in root:
+        raise ValueError("no folder was given")
+    if not os.path.isabs(root):
+        raise ValueError("the folder must be an absolute path")
+    real = os.path.realpath(root)
+    if not os.path.isdir(real):
+        raise ValueError("%s is not a folder" % root)
+    home = os.path.realpath(os.path.expanduser("~"))
+    if real in _NEVER_A_WORKSPACE or real == home:
+        raise ValueError("%s is too broad to be a project folder" % real)
+    from ai_paladin import paths as ap
+    private = [os.path.join(home, d) for d in (".ssh", ".aws", ".gnupg", ".config")]
+    private += [os.path.realpath(ap.CONFIG_DIR), os.path.realpath(ap.LOG_DIR)]
+    for p in private:
+        p = os.path.realpath(p)
+        if real == p or real.startswith(p.rstrip(os.sep) + os.sep):
+            raise ValueError("%s holds credentials or AI-Paladin's own "
+                             "settings; it cannot be a project folder" % real)
+    CORPORA[WORKSPACE_ID] = {
+        "id": WORKSPACE_ID,
+        "label": "Editor workspace: %s" % os.path.basename(real),
+        "root": real, "safe": False, "max_files": WORKSPACE_MAX_FILES,
+    }
+    _INDEX_CACHE.pop(WORKSPACE_ID, None)
+    return CORPORA[WORKSPACE_ID]
+
+
 _EXCLUDE_CACHE = None
 
 
@@ -140,14 +186,19 @@ def list_corpus_files(corpus_id: str) -> List[str]:
             if is_excluded(rel):
                 continue
             out.append(rel)
+            if spec.get("max_files") and len(out) >= spec["max_files"]:
+                return sorted(out)       # a very large tree: stop, do not hang
     return sorted(out)
 
 
 def read_corpus_file(corpus_id: str, relpath: str) -> str:
     spec = CORPORA.get(corpus_id) or CORPORA["alpha-ip"]
-    full = os.path.normpath(os.path.join(spec["root"], relpath))
-    if not full.startswith(os.path.normpath(spec["root"])):
-        return ""  # path traversal guard
+    # Path traversal guard. Symlinks are resolved first, so a link inside
+    # the corpus cannot be used to read a file outside it.
+    real_root = os.path.realpath(spec["root"])
+    full = os.path.realpath(os.path.join(real_root, relpath))
+    if full != real_root and not full.startswith(real_root.rstrip(os.sep) + os.sep):
+        return ""
     try:
         with open(full, "r", encoding="utf-8", errors="replace") as fh:
             return fh.read(MAX_FILE_BYTES)

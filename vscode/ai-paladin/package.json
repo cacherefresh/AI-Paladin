@@ -1,20 +1,34 @@
 {
   "name": "ai-paladin",
   "displayName": "ℂacheℝefresh's AI-Paladin",
-  "description": "Shows the AI-Paladin router's egress posture in the status bar, and opens its console. Read-only: this extension never changes the posture.",
+  "description": "Chat with your on-prem AI-Paladin router from the VS Code side bar, review the edits it proposes as diffs, and see its egress posture in the status bar. The router enforces; this extension only shows, and applies an edit when you accept it.",
   "version": "0.3.0",
   "publisher": "cacherefresh",
   "license": "Apache-2.0",
+  "icon": "media/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/cacherefresh/AI-Paladin.git",
+    "directory": "vscode/ai-paladin"
+  },
+  "homepage": "https://github.com/cacherefresh/AI-Paladin#readme",
+  "bugs": {
+    "url": "https://github.com/cacherefresh/AI-Paladin/issues"
+  },
   "engines": {
     "vscode": "^1.85.0"
   },
   "categories": [
+    "AI",
+    "Chat",
     "Other"
   ],
   "keywords": [
     "ai-paladin",
     "cacherefresh",
     "on-prem",
+    "ollama",
+    "local llm",
     "egress",
     "security"
   ],
@@ -23,10 +37,50 @@
   ],
   "main": "./extension.js",
   "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "aiPaladin",
+          "title": "AI-Paladin",
+          "icon": "media/paladin.svg"
+        }
+      ]
+    },
+    "views": {
+      "aiPaladin": [
+        {
+          "type": "webview",
+          "id": "aiPaladin.chat",
+          "name": "Chat",
+          "contextualTitle": "AI-Paladin"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "aiPaladin.reloadChat",
+          "when": "view == aiPaladin.chat",
+          "group": "navigation"
+        },
+        {
+          "command": "aiPaladin.openInBrowser",
+          "when": "view == aiPaladin.chat"
+        }
+      ]
+    },
     "commands": [
       {
+        "command": "aiPaladin.focusChat",
+        "title": "AI-Paladin: Open Chat"
+      },
+      {
+        "command": "aiPaladin.reloadChat",
+        "title": "AI-Paladin: Reload Chat"
+      },
+      {
         "command": "aiPaladin.openConsole",
-        "title": "AI-Paladin: Open Console"
+        "title": "AI-Paladin: Open Console in a Panel"
       },
       {
         "command": "aiPaladin.openInBrowser",
@@ -54,6 +108,16 @@
           "description": "Keep the status bar item visible when the router is not running. Turn off to hide it entirely until the router comes up."
         }
       }
+    }
+  },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "In an untrusted workspace the chat and status bar work, but the folder is not registered with the router and proposed edits are never applied."
+    },
+    "virtualWorkspaces": {
+      "supported": "limited",
+      "description": "Edits need a local folder on the same machine as the router."
     }
   }
 }
