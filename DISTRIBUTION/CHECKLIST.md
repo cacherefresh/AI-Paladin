@@ -39,7 +39,7 @@ Nothing here is ever published or pushed by an agent. Every upload and every
 - [x] `package.json`: name `ai-paladin`, publisher `cacherefresh`, display name "ℂacheℝefresh's AI-Paladin", licence `Apache-2.0` (2026-11-22); `FSL-1.1-ALv2` from v0.4.0
 - [x] Add `repository`, `homepage` and `bugs` links to `package.json` (2026-11-29)
 - [x] Add an icon (128×128 PNG, from `assets/logo/`) and point `package.json` at it (2026-11-29)
-- [x] Icon changed to the AI-Paladin security logo: frame 7 of `assets/logo/ai-paladin-security-foss-512.gif` (the brightest point of its glow), as a 256×256 PNG, since the Marketplace takes a still PNG (2026-11-29)
+- [x] Icon changed to the AI-Paladin logo, teal: the first frame (wings up) of `assets/logo/ai-paladin-512-teal.gif`, as a 256×256 PNG, since the Marketplace takes a still PNG. The GIFs are made by `assets/logo/make_ai_paladin_gifs.py` (2026-11-29)
 - [x] Put a copy of `LICENSE` (and `NOTICE`) inside `vscode/ai-paladin/` - the packaging tool looks for it there. `tests/test_vscode_extension.py` fails if the copy drifts from the root `LICENSE` (2026-11-29)
 - [x] v0.4.0: side-bar chat, workspace folder registration, reviewed edits applied only on Accept; edit handling tested under node (`vscode/ai-paladin/test/extension.test.js`) (2026-11-29)
 - [ ] **(Rob)** Build locally with `npx @vscode/vsce package` (it fetches the packaging tool from npm) and install the `.vsix` by hand. The side bar, the diff and Accept / Reject have only been tested against a stand-in editor, not in a real VS Code window: open a scratch folder, ask for a change, accept one edit and reject another
