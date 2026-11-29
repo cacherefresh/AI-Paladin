@@ -146,7 +146,7 @@
       {
         "id": "aiPaladin.start",
         "title": "Get Started with AI-Paladin",
-        "description": "A product of ℂache ℝefresh - 🕊PeaceOnEarth(POE)🐦‍⬛\nFrom a fresh install to an on-prem chat in four steps. Nothing is downloaded without your say-so, and nothing needs sudo.",
+        "description": "(A product of ℂache ℝefresh - 🕊PeaceOnEarth(POE)🐦‍⬛)\nFrom a fresh install to an on-prem chat in four steps. Nothing is downloaded without your say-so, and nothing needs sudo.",
         "steps": [
           {
             "id": "install",

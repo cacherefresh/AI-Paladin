@@ -47,7 +47,7 @@ const WALKTHROUGH = "cacherefresh.ai-paladin#aiPaladin.start";
 const WELCOME_TAB = "AI-Paladin Welcome";
 const WELCOME_TITLE = "Get Started with AI-Paladin";
 const WELCOME_SUBTITLE =
-  "A product of \u2102ache \u211defresh - \ud83d\udd4aPeaceOnEarth(POE)\ud83d\udc26\u200d\u2b1b";
+  "(A product of \u2102ache \u211defresh - \ud83d\udd4aPeaceOnEarth(POE)\ud83d\udc26\u200d\u2b1b)";
 const WELCOME_LEAD = "From a fresh install to an on-prem chat in four steps. "
   + "Nothing is downloaded without your say-so, and nothing needs sudo.";
 const REQUEST_TIMEOUT_MS = 1500; // loopback; if it is slow, it is wedged
@@ -400,7 +400,8 @@ function startHtml(found, command) {
   body{margin:0;padding:14px 16px;line-height:1.5;
     background:var(--vscode-sideBar-background);color:var(--vscode-foreground);
     font-family:var(--vscode-font-family);font-size:var(--vscode-font-size)}
-  h2{font-size:1.15em;margin:0 0 4px}
+  h2{font-size:1.15em;margin:0 0 2px}
+  .sub{margin:0 0 8px;color:var(--vscode-textLink-foreground)}
   h3{font-size:1em;margin:0 0 4px}
   .step{border:1px solid var(--vscode-panel-border);border-radius:6px;
     padding:10px 12px;margin:10px 0}
@@ -419,7 +420,8 @@ function startHtml(found, command) {
 </style>
 </head>
 <body>
-  <h2>Get started with AI-Paladin</h2>
+  <h2>${esc(WELCOME_TITLE)}</h2>
+  <p class="sub">${esc(WELCOME_SUBTITLE)}</p>
   <p class="dim">The router is not running on this machine. This side bar is
   its window: the router does the work and the enforcing.</p>
   <div class="step">

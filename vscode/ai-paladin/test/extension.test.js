@@ -244,6 +244,10 @@ const tests = {
     assert.ok(!/<iframe|https?:\/\//.test(html), "no frame and no address");
     assert.ok(html.includes("echo &lt;b&gt;&amp;&quot;x&quot;"));
     assert.ok(html.includes('id="install"'));
+    const t = html.indexOf("Get Started with AI-Paladin");
+    const sub = html.indexOf(ext.WELCOME_SUBTITLE);
+    assert.ok(t > 0 && sub > t && sub < html.indexOf("The router is not running"),
+              "the subtitle sits just under the heading");
     const found = ext.startHtml({ bin: "/x/ai-paladin", how: "path" }, "c");
     assert.ok(!found.includes('id="install"'));
     assert.ok(found.includes("/x/ai-paladin"));
@@ -251,7 +255,7 @@ const tests = {
   async "the welcome tab has its name, the subtitle before the lead, and loads nothing"() {
     assert.strictEqual(ext.WELCOME_TAB, "AI-Paladin Welcome");
     assert.strictEqual(ext.WELCOME_SUBTITLE,
-      "A product of ℂache ℝefresh - 🕊PeaceOnEarth(POE)🐦‍⬛");
+      "(A product of ℂache ℝefresh - 🕊PeaceOnEarth(POE)🐦‍⬛)");
     const html = ext.welcomeHtml(null, "the <command>", false);
     const title = html.indexOf("Get Started with AI-Paladin");
     const sub = html.indexOf(ext.WELCOME_SUBTITLE);
