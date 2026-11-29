@@ -5,8 +5,16 @@
 # (docs/ROADMAP.md section 8, phase 3). Nothing here is a gate: choosing a
 # model never changes what the router lets out of the building.
 #
-# The server never downloads a model - pulling one is egress. A model that is
-# not installed is shown with the exact pull command for a person to run.
+# A model is never downloaded unasked - pulling one is egress. A model that
+# is not installed is shown greyed, with a Download button. The download
+# starts only after a person confirms that one model (size and source are
+# shown), and is refused while the sovereign posture is armed
+# (ai_paladin/server/downloads.py). `ai-paladin setup` offers the same in a
+# terminal, one yes/no per model.
+#
+# Your own models go in custom_models.yaml in your settings folder (or use
+# Settings > Add a model). They join this list; the licence allowlist and
+# the origin rule apply to them too.
 #
 # Selection order: entries are listed best-first within their role. The
 # recommendation for a bot is the first entry for its role that fits the

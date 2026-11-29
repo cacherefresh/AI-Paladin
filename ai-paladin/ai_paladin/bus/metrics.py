@@ -43,6 +43,11 @@ _M = {
     "web_requests": 0,          # on-prem model's own internet requests
     "web_writes": 0,            # of which POST (readwrite mode only)
     "web_bytes_out": 0,         # request bytes those sent - also in bytes_egressed
+    # Model downloads a person confirmed. Inbound bytes, so not "egressed",
+    # but they are the router causing traffic, and are counted.
+    "model_pulls": 0,
+    "model_pulls_failed": 0,
+    "model_bytes_downloaded": 0,
 
     # ---- BIG-AI consumption -------------------------------------------
     "bigai_calls": 0,
@@ -131,6 +136,26 @@ def record_web(method: str, bytes_out: int, task_id: str = "", host: str = ""):
     _append({"ts": datetime.now(timezone.utc).isoformat(), "kind": "web",
              "task_id": task_id, "method": method, "host": host,
              "bytes": int(bytes_out)})
+
+
+def record_pull(model: str, outcome: str, size_gb: float = 0.0,
+                bytes_in: int = 0, error: str = ""):
+    """A confirmed model download: 'started', 'finished' or 'failed'."""
+    with _lock:
+        if outcome == "finished":
+            _M["model_pulls"] += 1
+            _M["model_bytes_downloaded"] += int(bytes_in)
+        elif outcome == "failed":
+            _M["model_pulls_failed"] += 1
+    rec = {"ts": datetime.now(timezone.utc).isoformat(), "kind": "model_pull",
+           "model": model, "outcome": outcome}
+    if size_gb:
+        rec["size_gb"] = size_gb
+    if bytes_in:
+        rec["bytes"] = int(bytes_in)
+    if error:
+        rec["error"] = error
+    _append(rec)
 
 
 def record_block():

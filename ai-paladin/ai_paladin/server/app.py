@@ -22,6 +22,10 @@ Endpoints
     GET  /api/bots              each bot's model, sliders, fit; the model rules
     POST /api/bots              change a bot, the GPU switch, K/V cache type,
                                 or the model-origin rule
+    POST /api/models/pull       download one model, after a confirmation;
+                                refused while the sovereign posture is armed
+    POST /api/models/custom     add a model to custom_models.yaml
+    POST /api/models/custom/remove
 """
 
 import contextlib
@@ -45,6 +49,7 @@ from ai_paladin.router import origin
 from ai_paladin.nodes.subagents import Org
 from ai_paladin.security import egress_guard
 from ai_paladin.server import api_guard
+from ai_paladin.server import downloads
 from ai_paladin.server import hwprobe
 from ai_paladin.router.classifier import CORPORA, Config, list_corpus_files
 
@@ -428,7 +433,10 @@ def hardware_state() -> dict:
 
 
 def bots_state() -> dict:
-    return dict(bots.state(), hardware=hardware_state())
+    return dict(bots.state(), hardware=hardware_state(),
+                pulls=downloads.state(),
+                custom_file=bots.custom_path(),
+                settings_file=bots.settings_path())
 
 
 def set_bots(data: dict, actor: str) -> dict:
@@ -811,6 +819,41 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as exc:
                 return self._send(400, {"error": str(exc),
                                         "bots": bots_state()})
+
+        # --- model download: one model, confirmed, never when sealed -----
+        if p == "/api/models/pull":
+            try:
+                pull = downloads.request(data, self._actor())
+                return self._send(200, {"pull": pull, "bots": bots_state()})
+            except api_guard.ConfirmationRequired as exc:
+                return self._send(409, {"error": str(exc),
+                                        "confirm_challenge": exc.challenge,
+                                        "confirm_ttl_s": api_guard.CONFIRM_TTL_S})
+            except PermissionError as exc:
+                return self._send(409, {"error": str(exc),
+                                        "posture": posture_state()})
+            except ValueError as exc:
+                return self._send(400, {"error": str(exc)})
+
+        if p in ("/api/models/custom", "/api/models/custom/remove"):
+            try:
+                if p.endswith("/remove"):
+                    tag = str(data.get("model") or "")
+                    if not bots.remove_custom(tag):
+                        raise ValueError("%r is not one of your added models"
+                                         % tag)
+                    what = "removed"
+                else:
+                    tag = bots.add_custom(data)["id"]
+                    what = "added"
+            except ValueError as exc:
+                return self._send(400, {"error": str(exc)})
+            bus.notify("onprem.changed", "Custom model %s" % what,
+                       "%s %s in %s by %s. Its origin and licence are as "
+                       "declared there; the licence and origin rules apply."
+                       % (tag, what, bots.custom_path(), self._actor()),
+                       severity="info", model=tag)
+            return self._send(200, bots_state())
 
         # --- dry run. No model touched, no socket opened. ----------------
         if p == "/api/classify":
