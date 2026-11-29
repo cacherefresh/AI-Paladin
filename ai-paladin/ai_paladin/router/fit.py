@@ -26,6 +26,7 @@ and a resource budget; the gates are in router/dispatch.py.
 """
 
 OVERHEAD_GB = 1.0
+SMALL_MODEL_GB = 2.0          # below this, no speed estimate is offered
 DEFAULT_CTX = 4096            # Ollama's own default context length
 
 # Bytes per stored K/V value. f16 is exact. q8_0 and q4_0 are Ollama's real
@@ -164,6 +165,10 @@ def speed(model: dict, where: str, bandwidth: float = None) -> dict:
     active = float(model.get("active_b") or params or 0)
     if not weights or "embed" in (model.get("capabilities") or []):
         return {"tok_s": None, "basis": "not applicable"}
+    if weights < SMALL_MODEL_GB:
+        # Bandwidth is not what limits a very small model; the rule would
+        # print a number in the hundreds that no machine delivers.
+        return {"tok_s": None, "basis": "not estimated for a model this small"}
     read_gb = weights * (active / params) if params else weights
     bw = bandwidth or ASSUMED_BANDWIDTH[where]
     return {"tok_s": round(bw / read_gb, 1),

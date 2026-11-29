@@ -269,7 +269,9 @@ def onprem_state() -> dict:
     sel = selected_model()
     models = []
     for m in view["models"]:
-        why = m["blocked"] or ("" if m["installed"] else "not downloaded")
+        why = m["blocked"] or ("" if m["installed"] else
+                               "not downloaded" if m["installed"] is False
+                               else "Ollama is not answering")
         models.append(dict(
             m, why=why,
             selectable=not why and "engineer" in (m.get("roles") or []),
@@ -1101,8 +1103,10 @@ def main():
         print("  ollama    %s" % ollama_note)
     for bot in ("sentry", "clerk"):
         eff = bots.effective(bot)
-        print("  %-9s %s" % (bot, eff["model"] if eff["model"]
-                             else "STOPPED - %s" % eff["stopped"]))
+        print("  %-9s %s%s" % (bot, eff["model"] if eff["model"]
+                               else "STOPPED - %s" % eff["stopped"],
+                               "" if health["online"] or not eff["model"]
+                               else "  (not checked - Ollama is not answering)"))
     rule = bots.origin_rule()
     print("  models    %s" % origin.describe(rule))
     if rule["weakened"]:

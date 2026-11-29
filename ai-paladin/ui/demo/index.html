@@ -24,7 +24,7 @@
   ::-webkit-scrollbar-track{background:transparent}
 
   /* ---------- shell ---------- */
-  .app{display:grid;grid-template-rows:auto 1fr;height:100vh}
+  .app{display:grid;grid-template-rows:auto auto 1fr;height:100vh}
   header{display:flex;align-items:center;gap:16px;padding:10px 18px;
          border-bottom:1px solid var(--line);background:var(--panel2)}
   .brand{display:flex;align-items:center;gap:9px;font-weight:700;letter-spacing:.3px}
@@ -44,15 +44,144 @@
     justify-content:center;font-family:var(--mono)}
   .badge.show{display:flex}
 
-  .main{display:grid;grid-template-columns:1fr 372px;overflow:hidden}
+  .main{display:grid;grid-template-columns:1fr 372px;overflow:hidden;min-height:0}
+  .app.met-closed .main{grid-template-columns:1fr 38px}
+
+  /* ---------- Settings: drops down from the top, folds away ---------- */
+  /* Closed, it stays a grid row (so the chat keeps the last, stretching row)
+     but takes no space and leaves the tab order. */
+  .settings{background:var(--panel2);max-height:0;overflow:hidden;padding:0 16px;
+            visibility:hidden}
+  .app.set-open .settings{max-height:62vh;overflow-y:auto;padding:14px 16px 4px;
+            visibility:visible;border-bottom:1px solid var(--line)}
+  .sgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .sgrid .card{margin-bottom:0}
+  .sgrid .wide{grid-column:1 / -1}
+  .sfoot{font-size:10.5px;color:var(--dim);padding:10px 2px 12px;font-family:var(--mono);
+         overflow-wrap:anywhere}
+  .pchip{display:flex;align-items:center;gap:7px;padding:4px 11px;border-radius:999px;
+         border:1px solid var(--line);font-size:11.5px;font-family:var(--mono);
+         color:var(--muted)}
+  .pchip:hover{color:var(--ink)}
+  .hbtn .car{display:inline-block;margin-left:5px;font-size:10px;transition:transform .15s}
+  .hbtn.on .car{transform:rotate(180deg)}
+
+  .sw{display:flex;gap:10px;align-items:flex-start;padding:8px 0;
+      border-bottom:1px solid var(--line)}
+  .sw:last-child{border-bottom:0}
+  .swb{flex:none;width:38px;height:21px;border-radius:999px;background:#1c2836;
+       border:1px solid var(--line);position:relative;margin-top:2px}
+  .swb::after{content:"";position:absolute;top:2px;left:2px;width:15px;height:15px;
+       border-radius:50%;background:#64748b;transition:left .15s,background .15s}
+  .swb[aria-checked="true"]{background:#0e2a1a;border-color:#1f6b3f}
+  .swb[aria-checked="true"]::after{left:19px;background:var(--onprem)}
+  .swb[disabled]{opacity:.4;cursor:not-allowed}
+  .swt{font-size:12.5px;font-weight:650}
+  .swd{font-size:10.5px;color:var(--dim);line-height:1.45;margin-top:2px}
+  .swd code,.note code{font-family:var(--mono);font-size:10px;color:var(--muted)}
+  .weak{color:var(--warn);font-family:var(--mono);font-size:10.5px;font-weight:700}
+  .note{font-size:10.5px;color:var(--dim);line-height:1.45;margin-top:6px}
+  .cmd{font-family:var(--mono);font-size:10.5px;background:#080c12;border:1px solid var(--line);
+       border-radius:7px;padding:8px 10px;margin-top:6px;white-space:pre-wrap;
+       overflow-wrap:anywhere;color:#c3d0de}
+
+  .bot{display:grid;grid-template-columns:150px minmax(0,1.2fr) minmax(0,2fr);gap:12px;
+       padding:11px 0;border-bottom:1px solid var(--line);align-items:start}
+  .bot:last-child{border-bottom:0}
+  .bn{font-weight:700;font-size:13px;text-transform:capitalize}
+  .br{font-size:10.5px;color:var(--dim);font-family:var(--mono)}
+  .bstop{color:var(--crit);font-size:10.5px;line-height:1.4;margin-top:4px}
+  .bshare{display:inline-block;margin-top:5px;padding:1px 7px;border-radius:999px;
+          border:1px solid #67e8f9;color:#67e8f9;font-size:9.5px;font-family:var(--mono)}
+  .sliders{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+  .sl label{display:flex;justify-content:space-between;font-size:10px;color:var(--muted);
+            font-family:var(--mono);text-transform:uppercase;letter-spacing:.6px}
+  .sl label b{color:var(--ink);font-weight:700;text-transform:none;letter-spacing:0}
+  .sl input[type=range]{width:100%;accent-color:var(--accent);margin:4px 0 0}
+  .sl select{width:100%;margin-top:3px}
+  .sl small{display:block;font-size:9.5px;color:var(--dim);line-height:1.35;margin-top:2px}
+
+  .mrow{display:grid;grid-template-columns:minmax(0,2fr) 74px minmax(0,1.5fr) minmax(0,1.3fr);
+        gap:10px;padding:7px 0;border-bottom:1px solid var(--line);align-items:center;
+        font-size:11.5px}
+  .mrow:last-child{border-bottom:0}
+  .mrow.off .mnm,.mrow.off .msz{opacity:.45}
+  .mnm b{font-size:12px}
+  .mnm > span{display:block;font-size:10px;color:var(--dim);font-family:var(--mono);
+            overflow-wrap:anywhere}
+  .mnm > span.best{display:inline-block;font-family:var(--sans)}
+  .msz{font-family:var(--mono);font-size:11px;color:var(--muted)}
+  .tier{display:inline-flex;align-items:center;gap:6px;font-size:10.5px;color:var(--muted)}
+  .tier i{width:8px;height:8px;border-radius:2px;flex:none}
+  .best{display:inline-block;padding:1px 7px;border-radius:999px;font-size:9.5px;
+        font-weight:700;border:1px solid var(--onprem);color:var(--onprem);margin-left:6px}
+  .dl{padding:4px 10px;border-radius:7px;border:1px solid var(--accent);color:var(--accent);
+      font-size:11px;font-weight:650}
+  .dl:hover{background:#38bdf81a}
+  .dl[disabled]{opacity:.4;cursor:not-allowed}
+  .mwhy{font-size:10.5px;color:var(--dim);line-height:1.35}
+  .prog{height:5px;background:#0a1119;border-radius:3px;overflow:hidden;margin-top:4px}
+  .prog i{display:block;height:100%;background:var(--accent);transition:width .3s}
+  .addm{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px}
+  .addm input[type=text],.addm input[type=number]{width:100%;background:var(--panel2);
+      border:1px solid var(--line);border-radius:6px;padding:5px 7px;color:var(--ink);
+      font:inherit;font-size:11.5px;outline:none}
+  .addm label{font-size:10px;color:var(--muted);font-family:var(--mono)}
+  .hw{font-family:var(--mono);font-size:11px;color:var(--muted);line-height:1.7}
+  .hw b{color:var(--ink)} .hw em{color:var(--warn);font-style:normal}
+
+  /* ---------- Metrics rail: folds to a strip ---------- */
+  .railtab{display:none;writing-mode:vertical-rl;text-orientation:mixed;
+           font-family:var(--mono);font-size:11px;letter-spacing:1.5px;
+           text-transform:uppercase;color:var(--muted);padding:14px 0;width:100%;
+           height:100%;align-items:center;justify-content:flex-start;gap:8px}
+  .railtab:hover{color:var(--accent)}
+  .app.met-closed .rail{padding:0;overflow:hidden}
+  .app.met-closed .rail > .card{display:none}
+  .app.met-closed .railtab{display:flex}
+  .fpath{font-family:var(--mono);font-size:10px;color:var(--muted);overflow-wrap:anywhere;
+         line-height:1.4}
+  .frow{padding:6px 0;border-bottom:1px solid var(--line)}
+  .frow:last-child{border-bottom:0}
+  .frow .fn{display:flex;justify-content:space-between;font-size:11.5px;font-weight:650}
+  .frow .fn span{font-family:var(--mono);font-size:10px;color:var(--dim);font-weight:400}
+  .copy{font-size:9.5px;font-family:var(--mono);color:var(--dim);border:1px solid var(--line);
+        border-radius:5px;padding:0 5px;margin-left:6px}
+  .copy:hover{color:var(--accent);border-color:var(--accent)}
+  .est{color:var(--warn)}
+
+  /* ---------- in-page confirmation (works inside an editor webview) ---------- */
+  .ask{position:fixed;inset:0;background:rgba(3,7,12,.82);display:none;z-index:60;
+       align-items:center;justify-content:center;padding:20px}
+  .ask.show{display:flex}
+  .askbox{background:var(--panel);border:1px solid #4a2c0d;border-radius:12px;
+          max-width:520px;width:100%;padding:18px 20px}
+  .askbox h3{margin:0 0 8px;font-size:15px;color:#fbbf24}
+  .askbox p{margin:0 0 14px;font-size:12.5px;color:var(--muted);line-height:1.55;
+            white-space:pre-wrap}
+  .askbox .mfoot{padding:0;border:0}
+
+  @media (max-width: 900px){
+    .main,.app.met-closed .main{grid-template-columns:1fr}
+    .rail{position:fixed;top:0;right:0;bottom:0;width:min(372px,100%);z-index:30;
+          border-left:1px solid var(--line)}
+    .app.met-closed .rail{display:none}
+    .sgrid{grid-template-columns:1fr}
+    .bot{grid-template-columns:1fr}
+    .sliders{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .mrow{grid-template-columns:minmax(0,1fr) 70px}
+    .mrow > :nth-child(3){grid-column:1 / -1}
+    .addm{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .invariant{display:none}
+    header{gap:8px;padding:8px 10px;flex-wrap:wrap}
+  }
 
   /* ---------- chat ---------- */
   /* modebar / seal / feed / composer. The seal row is auto-sized and empty
      until the perimeter is armed, so it costs nothing when it is not shown. */
-  .chat{display:grid;grid-template-rows:auto auto 1fr auto;overflow:hidden;
-        border-right:1px solid var(--line)}
-  .modebar{display:flex;gap:8px;padding:10px 16px;border-bottom:1px solid var(--line);
-           background:var(--panel2);align-items:center;flex-wrap:wrap}
+  .chat{display:grid;grid-template-rows:auto 1fr auto;overflow:hidden;
+        border-right:1px solid var(--line);min-height:0}
+  .modebar{display:flex;gap:8px;align-items:stretch;flex-wrap:wrap}
   .mode{flex:1;min-width:150px;text-align:left;padding:8px 11px;border-radius:9px;
         border:1px solid var(--line);background:var(--panel);transition:.12s}
   .mode:hover{border-color:#2d3f54}
@@ -310,14 +439,84 @@
     <div class="invariant"><span class="lock">&#128274;</span>
       <span>protected-ip&nbsp;&rarr;&nbsp;on-prem &middot; not overridable</span>
     </div>
+    <button class="pchip" id="postureChip" title="Current posture. Open Settings to change it."></button>
     <div class="spacer"></div>
+    <button class="hbtn" id="setBtn" aria-expanded="false" aria-controls="settings">Settings<span class="car">&#9662;</span></button>
+    <button class="hbtn" id="metBtn" aria-expanded="true" aria-controls="rail">Metrics<span class="car">&#9662;</span></button>
     <button class="hbtn" id="rulesBtn">Rules engine</button>
     <button class="hbtn" id="ntfBtn">Notifications<span class="badge" id="ntfBadge">0</span></button>
   </header>
 
+  <section class="settings" id="settings" aria-label="Settings">
+    <div class="sgrid">
+      <div class="card wide">
+        <div class="ct"><span>Posture &middot; where unprotected work may go</span></div>
+        <div class="modebar" id="modebar"></div>
+      </div>
+
+      <div class="card" id="onpremCard">
+        <div class="ct"><span>Internet access for the on-prem model</span></div>
+        <div class="netrow" id="netRow"></div>
+        <div class="togrow" id="togRow"></div>
+        <div class="netmeth" id="netMeth"></div>
+        <div class="netdesc" id="netDesc"></div>
+        <div class="netwhy" id="netWhy"></div>
+      </div>
+
+      <div class="card">
+        <div class="ct"><span>Model rules and hardware switches</span></div>
+        <div id="switches"></div>
+      </div>
+
+      <div class="card wide">
+        <div class="ct"><span>Bots &middot; one model each</span>
+          <span id="botsTag" style="color:var(--dim)"></span></div>
+        <div id="botsBody"></div>
+        <div class="note">Cores and GPU share are set exactly, per bot. RAM is a
+          <b>budget</b> the router enforces: it refuses a model that needs more and
+          shortens the context to fit. It is not an operating-system limit. Bots on
+          the same model share cores, GPU share and context, because Ollama keeps
+          one copy in memory.</div>
+      </div>
+
+      <div class="card wide">
+        <div class="ct"><span>Models</span>
+          <span id="modelsTag" style="color:var(--dim)"></span></div>
+        <div id="modelsBody"></div>
+        <details style="margin-top:10px">
+          <summary style="cursor:pointer;font-size:12px;color:var(--accent)">Add a model</summary>
+          <div class="note">For hardware bigger than the built-in list assumes. It is
+            saved to <code id="customFile">custom_models.yaml</code>. The licence allowlist
+            and the origin rule still apply. The origin is what you declare here;
+            AI-Paladin cannot verify it.</div>
+          <div class="addm" id="addForm">
+            <div><label for="amId">Ollama tag</label><input type="text" id="amId" placeholder="mymodel:70b"></div>
+            <div><label for="amName">Name</label><input type="text" id="amName"></div>
+            <div><label for="amVendor">Vendor</label><input type="text" id="amVendor"></div>
+            <div><label for="amOrigin">Vendor country</label><input type="text" id="amOrigin" placeholder="US"></div>
+            <div><label for="amLic">Licence (SPDX)</label><input type="text" id="amLic" placeholder="Apache-2.0"></div>
+            <div><label for="amSize">Size, GB</label><input type="number" id="amSize" min="0.01" step="0.1"></div>
+            <div><label>For</label><div style="font-size:11px;color:var(--muted)">
+              <label><input type="checkbox" class="amRole" value="engineer" checked> on-prem</label>
+              <label><input type="checkbox" class="amRole" value="clerk"> clerk</label>
+              <label><input type="checkbox" class="amRole" value="sentry"> sentry</label></div></div>
+            <div><label><input type="checkbox" id="amCoding"> good for coding</label><br>
+              <button class="dl" id="amAdd" style="margin-top:4px">Add</button></div>
+          </div>
+          <div class="note" id="amMsg"></div>
+        </details>
+      </div>
+
+      <div class="card wide">
+        <div class="ct"><span>This machine</span></div>
+        <div class="hw" id="hwBody"></div>
+      </div>
+    </div>
+    <div class="sfoot" id="setFoot"></div>
+  </section>
+
   <div class="main">
     <div class="chat">
-      <div class="modebar" id="modebar"></div>
       <div class="seal" id="seal">
         <span class="sdot"></span>
         <b>PERIMETER SEALED</b>
@@ -342,21 +541,8 @@
       </div>
     </div>
 
-    <div class="rail">
-      <div class="card" id="onpremCard">
-        <div class="ct"><span>On-prem model</span>
-          <span id="onpremTag" style="color:var(--dim)"></span></div>
-        <select class="msel" id="onpremModel"></select>
-        <div class="mlabels" id="onpremLabels"></div>
-        <div class="mmeta" id="onpremMeta"></div>
-        <div class="lsub">Internet access for the on-prem model</div>
-        <div class="netrow" id="netRow"></div>
-        <div class="togrow" id="togRow"></div>
-        <div class="netmeth" id="netMeth"></div>
-        <div class="netdesc" id="netDesc"></div>
-        <div class="netwhy" id="netWhy"></div>
-      </div>
-
+    <div class="rail" id="rail" aria-label="Metrics">
+      <button class="railtab" id="railTab" title="Show metrics">&#9664; Metrics</button>
       <div class="card">
         <div class="ct"><span>Nodes</span><span id="healthTag" style="color:var(--dim)"></span></div>
         <div class="node">
@@ -365,7 +551,7 @@
           <div style="min-width:0">
             <div class="nname">on-prem &middot; <span id="onpremName">dev-mistral-2</span></div>
             <div class="nstate" id="stOn" style="color:#64748b">Idle</div>
-            <div class="ndetail" id="dtOn">24 CPU cores, iGPU unused</div>
+            <div class="ndetail" id="dtOn"></div>
           </div>
         </div>
         <div class="node" style="margin-bottom:0">
@@ -443,6 +629,22 @@
       </div>
 
       <div class="card">
+        <div class="ct"><span>K/V cache compression</span>
+          <span id="kvTag" style="color:var(--dim)"></span></div>
+        <div id="kvBody"><div class="empty">No model is loaded</div></div>
+      </div>
+
+      <div class="card">
+        <div class="ct"><span>Bot resources</span></div>
+        <div id="botRes"></div>
+      </div>
+
+      <div class="card">
+        <div class="ct"><span>Metric files</span></div>
+        <div id="filesBody"></div>
+      </div>
+
+      <div class="card">
         <div class="ct"><span>Notification topics</span>
           <button class="try" id="clearN" style="padding:1px 7px">mark read</button></div>
         <div id="ntfMini"><div class="empty">No notifications yet</div></div>
@@ -477,6 +679,18 @@
     <div class="mfoot">
       <button class="btn deny" id="btnDeny">Keep it on-prem</button>
       <button class="btn go" id="btnGo">Send to BIG-AI</button>
+    </div>
+  </div>
+</div>
+
+<!-- in-page confirmation -->
+<div class="ask" id="ask" role="dialog" aria-modal="true" aria-labelledby="askTitle">
+  <div class="askbox">
+    <h3 id="askTitle"></h3>
+    <p id="askText"></p>
+    <div class="mfoot">
+      <button class="btn deny" id="askNo">Cancel</button>
+      <button class="btn go" id="askYes">Yes, do it</button>
     </div>
   </div>
 </div>
@@ -528,9 +742,11 @@ async function boot(){
      comes from policy.yaml, and an operator pin overrides even that. */
   MODE = (CFG.posture||{}).lock_mode || (CFG.defaults||{}).mode
          || (CFG.modes[0]||{}).id || "slow";
+  initMenus();
   renderModes(); renderLegend(); renderCorpora(); renderRules(); renderHealth();
   renderSeal(CFG.posture||{}); renderOnprem(CFG.onprem||{});
   poll(); pollNtf(); pollMetrics(); loadOrg(); pollPosture(); pollOnprem();
+  pollBots();
   greet();
 
   /* Deep link: /?mode=sovereign opens straight into a posture. Same code path
@@ -560,6 +776,9 @@ function renderModes(){
     </button>`).join("");
   document.querySelectorAll(".mode").forEach(b =>
     b.onclick = () => { if(b.disabled) return; setMode(b.dataset.m); });
+  const cur = CFG.modes.find(m => m.id === MODE) || {};
+  $("#postureChip").innerHTML = `<span class="dotm" style="background:${cur.color||'#64748b'}"></span>`
+    + `posture: ${esc(cur.name||MODE)}${pin ? " (pinned)" : ""}`;
 }
 
 /* Changing the mode changes the NODE, not the next request: selecting the
@@ -661,32 +880,9 @@ function renderRules(){
 function renderOnprem(st){
   if(!st || !st.models) return;
   CFG.onprem = st;
-  const labels = st.labels || {};
-  const sel = $("#onpremModel");
-  if(document.activeElement !== sel){
-    sel.innerHTML = st.models.map(m => {
-      const tags = (m.labels||[]).map(l => (labels[l]||{}).text || l).join(" · ");
-      const tail = m.selectable ? "" : "  — " + m.why;
-      return `<option value="${esc(m.id)}" ${m.selectable ? "" : "disabled"}
-        ${m.id === st.model ? "selected" : ""}>${esc(m.name)} (${esc(m.vendor)}) · ${esc(tags)}${esc(tail)}</option>`;
-    }).join("");
-    sel.value = st.model;
-  }
-  const cur = st.models.find(m => m.id === st.model) || {};
-  $("#onpremName").textContent = st.model_name || st.model;
-  $("#onpremLabels").innerHTML = (cur.labels||[]).map(l => {
-    const L = labels[l] || {};
-    return `<span class="mlab" style="color:${L.color||'#8b9bb0'}"
-      title="${esc((L.note||'').trim())}">${esc(L.text||l)}</span>`;
-  }).join("");
-  const missing = st.models.filter(m => m.license_ok && !m.installed);
-  $("#onpremMeta").innerHTML = `${esc(cur.params||"")} &middot;
-    ${cur.weights_gb ? cur.weights_gb + " GB" : ""} &middot; ${esc(cur.license||"")}
-    &middot; ${esc(cur.origin||"")}`
-    + (missing.length ? `<br>Not downloaded: ${missing.map(m =>
-        `<code title="${esc(m.pull_hf ? 'or from Hugging Face: ' + m.pull_hf : '')}">${esc(m.pull)}</code>`).join(", ")}` : "");
-  $("#onpremTag").textContent = st.models.filter(m => m.selectable).length
-    + " ready";
+  $("#onpremName").textContent = st.model
+    ? (st.model_name || st.model) : "stopped - no model it may run";
+  if(!st.model) $("#dtOn").textContent = st.model_stopped || "";
 
   const pin = st.internet_lock;
   $("#netRow").innerHTML = (st.internet_modes||[]).map(m => {
@@ -755,7 +951,8 @@ async function setToggle(id, on){
   const body = {toggles: {[id]: on}};
   let confirmed = false;
   if(on && t.require_confirmation){
-    const ok = confirm(`Enable ${t.label}?\n\nAdds: ${t.methods.join(", ")}\n\n`
+    const ok = await askConfirm(`Enable ${t.label}?`,
+      `Adds: ${t.methods.join(", ")}\n\n`
       + (t.description||"").trim() + "\n\nThe change is written to the audit log.");
     if(!ok) return;
     confirmed = true;
@@ -772,8 +969,8 @@ async function setInternet(id){
   const body = {internet: id};
   let confirmed = false;
   if(id === "readwrite"){
-    const ok = confirm("Allow the on-prem model to WRITE to the internet?\n\n"
-      + "It will be able to send POST, PUT, PATCH and DELETE requests, and "
+    const ok = await askConfirm("Allow the on-prem model to WRITE to the internet?",
+      "It will be able to send POST, PUT, PATCH and DELETE requests, and "
       + "sign in using accounts from "
       + "web_accounts.yaml in your settings folder. Every write is logged at critical severity. "
       + "Protected-IP tasks are still limited to read-only.");
@@ -788,14 +985,6 @@ async function setInternet(id){
       <div class="rr">${esc((m.description||"").trim())}</div></div></div>`);
   }
 }
-
-$("#onpremModel").onchange = async e => {
-  const st = await postOnprem({model: e.target.value});
-  if(st) add("system", `<div class="route local"><span class="ri">&#129302;</span><div>
-    <b>On-prem model: ${esc(st.model_name)}</b>
-    <div class="rr">Loading into memory now. The previous model is unloaded
-    first to free RAM. Saved to local_models.yaml in your settings folder.</div></div></div>`);
-};
 
 async function pollOnprem(){
   try{ renderOnprem(await (await fetch("/api/onprem")).json()); }catch(err){}
@@ -925,6 +1114,7 @@ function handle(e){
     line.textContent = `${e.method} ${e.url}  (${e.bytes_out} B out, ${e.mode})`;
     streamEl.parentNode.insertBefore(line, streamEl);
   }
+  else if(e.kind === "pull"){ onPull(e); }
   else if(e.kind === "timing" && e.metric === "first_token_s"){
     $("#mTtft").textContent = e.value + " s" + (e.simulated ? " (modelled)" : "");
   }
@@ -1002,6 +1192,7 @@ async function pollMetrics(){
     $("#lTokOut").textContent   = m.bigai_tokens_out.toLocaleString();
     $("#lCalls").textContent    = m.bigai_calls;
     $("#lLocalShare").textContent = m.local_token_share_pct + "% of tokens";
+    renderFiles(m.files||[]); renderKv(m.kv||{});
     if(m.pricing_configured){
       $("#costRow").style.display = "flex";
       $("#noPricing").style.display = "none";
@@ -1073,6 +1264,369 @@ $("#btnDeny").onclick = () => {
     Task cancelled at the gate.</div></div></div>`);
   $("#send").disabled = false; pending = null;
 };
+
+/* ---------- in-page confirmation ---------- */
+/* window.confirm() does nothing inside an editor webview, so the console
+   asks with its own dialog. Saying yes here is still not what the router
+   trusts: for a change that needs confirming it issues a single-use
+   challenge, and the request is repeated carrying it. */
+function askConfirm(title, text, yes){
+  return new Promise(resolve => {
+    $("#askTitle").textContent = title;
+    $("#askText").textContent = text;
+    $("#askYes").textContent = yes || "Yes, do it";
+    const done = v => { $("#ask").classList.remove("show");
+      $("#askYes").onclick = $("#askNo").onclick = null;
+      document.removeEventListener("keydown", key); resolve(v); };
+    const key = e => { if(e.key === "Escape") done(false); };
+    $("#askYes").onclick = () => done(true);
+    $("#askNo").onclick = () => done(false);
+    document.addEventListener("keydown", key);
+    $("#ask").classList.add("show");
+    $("#askNo").focus();
+  });
+}
+
+function say(title, text, kind){
+  add("system", `<div class="route ${kind||'boot'}"><span class="ri">&#9881;</span><div>
+    <b>${esc(title)}</b><div class="rr">${esc(text||"")}</div></div></div>`);
+}
+
+/* ---------- Settings and Metrics: fold away, remember ---------- */
+const EMBED = new URLSearchParams(location.search).get("embed") || "";
+function menuGet(k, dflt){
+  try{ const v = localStorage.getItem("aip." + k); return v === null ? dflt : v === "1"; }
+  catch(err){ return dflt; }
+}
+function menuSet(k, v){ try{ localStorage.setItem("aip." + k, v ? "1" : "0"); }catch(err){} }
+function applyMenus(setOpen, metOpen){
+  const app = document.querySelector(".app");
+  app.classList.toggle("set-open", setOpen);
+  app.classList.toggle("met-closed", !metOpen);
+  $("#setBtn").classList.toggle("on", setOpen);
+  $("#setBtn").setAttribute("aria-expanded", setOpen);
+  $("#metBtn").classList.toggle("on", metOpen);
+  $("#metBtn").setAttribute("aria-expanded", metOpen);
+}
+function initMenus(){
+  const narrow = window.matchMedia("(max-width: 900px)").matches || !!EMBED;
+  let setOpen = menuGet("settings", false), metOpen = menuGet("metrics", !narrow);
+  /* Deep link: /?open=settings or /?open=settings,metrics or /?open=none */
+  const open = new URLSearchParams(location.search).get("open");
+  if(open !== null){ setOpen = open.includes("settings"); metOpen = open.includes("metrics"); }
+  applyMenus(setOpen, metOpen);
+  const flip = which => {
+    if(which === "set"){ setOpen = !setOpen; menuSet("settings", setOpen); }
+    else { metOpen = !metOpen; menuSet("metrics", metOpen); }
+    applyMenus(setOpen, metOpen);
+  };
+  $("#setBtn").onclick = () => flip("set");
+  $("#metBtn").onclick = () => flip("met");
+  $("#railTab").onclick = () => flip("met");
+  $("#postureChip").onclick = () => { if(!setOpen) flip("set"); };
+}
+
+/* ---------- bots, models, switches ---------- */
+const TIERC = {green:"#22c55e", blue:"#3b82f6", amber:"#f59e0b",
+               purple:"#a855f7", orange:"#f97316", red:"#ef4444"};
+let BOTS = null, PULLS = {};
+
+async function postBots(body, ask){
+  let r = await fetch("/api/bots", {method:"POST", body: JSON.stringify(body)});
+  let st = await r.json();
+  if(r.status === 409 && st.confirm_challenge){
+    if(!ask || !(await askConfirm(ask, st.error + "\n\nThe change is written to the audit log."))){
+      renderBots(st.bots); return null; }
+    r = await fetch("/api/bots", {method:"POST",
+      body: JSON.stringify(Object.assign({}, body, {confirm: st.confirm_challenge}))});
+    st = await r.json();
+  }
+  if(!r.ok){ say("Change refused", st.error || "refused"); renderBots(st.bots); return null; }
+  renderBots(st, true); loadOrg(); return st;
+}
+
+function settingsBusy(){
+  const a = document.activeElement;
+  return a && $("#settings").contains(a) && ["SELECT","INPUT"].includes(a.tagName);
+}
+
+function renderBots(v, force){
+  if(!v || !v.bots) return;
+  BOTS = v;
+  for(const p of (v.pulls||[])) PULLS[p.model] = p;
+  renderBotRes(v);
+  if(!force && settingsBusy()) return;      /* do not redraw under the pointer */
+  renderSwitches(v); renderBotRows(v); renderModels(v); renderHw(v);
+  $("#customFile").textContent = v.custom_file || "custom_models.yaml";
+  $("#setFoot").textContent = "Saved to " + (v.settings_file || "local_models.yaml");
+}
+
+function renderSwitches(v){
+  const o = v.origin || {}, g = v.gpu || {}, kv = v.kv || {};
+  const allow = (o.allow||[]).join(", ");
+  const kvPending = kv.pending ? `<div class="note"><span class="weak">CHOSEN, NOT IN FORCE</span>
+      Ollama is running with <code>${esc((kv.in_force||{}).type)}</code>. ${esc((kv.apply||{}).text||"")}</div>`
+      + ((kv.apply||{}).commands ? `<div class="cmd">${esc(kv.apply.commands.join("\n"))}</div>` : "") : "";
+  $("#switches").innerHTML = `
+    <div class="sw">
+      <button class="swb" id="swOrigin" role="switch" aria-checked="${!!o.restrict}"
+        aria-label="Only ${esc(allow)} models" ${o.lock ? "disabled" : ""}></button>
+      <div><div class="swt">Only ${esc(allow)} models
+        ${o.weakened ? '<span class="weak">&nbsp;WEAKENED</span>' : ""}</div>
+        <div class="swd">${o.restrict
+          ? `On. Every bot is limited to models whose vendor country in the catalog is ${esc(allow)}.`
+          : "Off. Any vendor's model may be selected, run or downloaded."}
+          The router enforces this when a model is selected, run or downloaded.
+          It checks the catalog's recorded origin, not where the weights came from.
+          ${o.lock ? "<br>Locked by <code>model_origin.lock</code> in policy.yaml." : ""}</div></div>
+    </div>
+    <div class="sw">
+      <button class="swb" id="swGpu" role="switch" aria-checked="${!!g.on}"
+        aria-label="Use the GPU" ${g.available ? "" : "disabled"}></button>
+      <div><div class="swt">Use the GPU</div>
+        <div class="swd">${g.available
+          ? `${g.on ? "On" : "Off - every bot runs on the CPU"}. Planning on ${g.usable_vram_gb} GB of VRAM (the largest discrete card).`
+          : "No discrete GPU with a known memory size was found, so models run on the CPU."}
+          ${v.best_coding ? `<br>Best for coding on this machine${g.on ? "" : " (CPU only)"}:
+            <b style="color:var(--onprem)">${esc(v.best_coding.model)}</b>
+            &mdash; ${esc(v.best_coding.tier.label)}${v.best_coding.installed ? "" : ", not downloaded"}.` : ""}</div></div>
+    </div>
+    <div class="sw">
+      <div style="flex:none;width:38px"></div>
+      <div style="flex:1"><div class="swt">K/V cache compression</div>
+        <select id="kvSel" aria-label="K/V cache compression" style="margin-top:4px">
+          ${(kv.types||[]).map(t => `<option value="${t.id}" ${t.id===kv.chosen?"selected":""}>${esc(t.label)}</option>`).join("")}
+        </select>
+        <div class="swd">Shrinks the memory each loaded model uses for its context.
+          A setting of the Ollama process: it applies to every model and takes
+          effect when Ollama restarts. In force now:
+          <code>${esc((kv.in_force||{}).type||"unknown")}</code>
+          (${esc((kv.in_force||{}).source||"")}). The saving is under Metrics.
+          TurboQuant itself is not available in Ollama; Metrics shows what it would save, as an estimate.</div>
+        ${kvPending}</div>
+    </div>`;
+  $("#swOrigin").onclick = () => postBots({origin_restrict: !o.restrict},
+    o.restrict ? `Switch off the ${allow}-only rule?` : null);
+  $("#swGpu").onclick = () => postBots({gpu: !g.on});
+  $("#kvSel").onchange = e => postBots({kv_cache: e.target.value});
+}
+
+function renderBotRows(v){
+  const byId = Object.fromEntries(v.models.map(m => [m.id, m]));
+  const lim = v.limits || {};
+  $("#botsTag").textContent = v.ollama_online
+    ? v.bots.filter(b => b.model).length + "/" + v.bots.length + " have a model"
+    : "OLLAMA IS NOT ANSWERING";
+  $("#botsBody").innerHTML = v.bots.map(b => {
+    const s = b.settings || {};
+    const opts = b.choices.map(id => {
+      const m = byId[id] || {id};
+      const why = m.blocked || (m.installed === null ? "cannot check, Ollama is not answering"
+                                : m.installed ? "" : "not downloaded");
+      return `<option value="${esc(id)}" ${why && id !== b.model ? "disabled" : ""}
+        ${id === b.model ? "selected" : ""}>${esc(m.name||id)}${id === b.recommended ? " ★ recommended" : ""}${why ? "  — " + esc(why) : ""}</option>`;
+    }).join("");
+    const need = b.need ? `${b.need.total_gb} GB needed (${b.need.weights_gb} weights + ${b.need.kv_gb} cache${b.need.kv_source === "assumed" ? ", cache assumed" : ""} + ${b.need.overhead_gb})` : "";
+    const gpuOff = !(v.gpu||{}).on || !(v.gpu||{}).available;
+    return `<div class="bot" data-bot="${b.id}">
+      <div><div class="bn">${b.id === "engineer" ? "on-prem (engineer)" : esc(b.id)}</div>
+        <div class="br">${esc(b.role)}</div>
+        ${b.shares_with.length ? `<span class="bshare" title="One copy in memory. Cores, GPU share and context are shared.">shared with ${esc(b.shares_with.join(", "))}</span>` : ""}
+        ${v.ollama_online ? "" : `<div class="bstop" style="color:var(--warn)">Ollama is not answering, so this cannot be checked.</div>`}
+        ${b.stopped ? `<div class="bstop">STOPPED &mdash; ${esc(b.stopped)}${b.id === "engineer" ? "" : ". The keyword gate runs without it."}</div>` : ""}</div>
+      <div><select class="msel bsel" aria-label="${b.id} model">
+          ${s.model ? "" : `<option value="" ${b.model ? "" : "selected"} disabled>${b.model ? "" : "no model it may run"}</option>`}
+          ${opts}</select>
+        <div class="note">${b.model ? esc(need) : ""}${b.source && b.model && b.source !== "selected" ? ` &middot; chosen by: ${esc(b.source)}` : ""}
+          ${b.recommended && b.recommended !== b.model ? `<br>Recommended here: <b>${esc(b.recommended)}</b>${b.recommended_installed ? "" : " (not downloaded)"}` : ""}</div></div>
+      <div class="sliders">
+        <div class="sl"><label>cores <b>${s.cores || "auto"}</b></label>
+          <input type="range" data-f="cores" min="0" max="${lim.threads||1}" step="1" value="${s.cores||0}" aria-label="${b.id} cores">
+          <small>0 = let Ollama choose</small></div>
+        <div class="sl"><label>gpu share <b>${gpuOff ? "off" : (s.gpu_pct == null ? "auto" : s.gpu_pct + "%")}</b></label>
+          <input type="range" data-f="gpu_pct" min="0" max="100" step="10" value="${s.gpu_pct == null ? 100 : s.gpu_pct}" ${gpuOff ? "disabled" : ""} aria-label="${b.id} GPU share">
+          <small>${gpuOff ? "GPU is off or absent" : "share of layers on the GPU"}</small></div>
+        <div class="sl"><label>ram budget <b>${s.ram_gb ? s.ram_gb + " GB" : "none"}</b></label>
+          <input type="range" data-f="ram_gb" min="0" max="${Math.floor(lim.ram_gb||1)}" step="1" value="${s.ram_gb||0}" aria-label="${b.id} RAM budget">
+          <small>0 = no budget. Enforced by the router.</small></div>
+        <div class="sl"><label>context</label>
+          <select data-f="ctx" aria-label="${b.id} context length">
+            ${[["", "auto"], [4096,"4k"], [8192,"8k"], [16384,"16k"], [32768,"32k"], [65536,"64k"]].map(([val,lab]) =>
+              `<option value="${val}" ${String(s.ctx||"") === String(val) ? "selected" : ""}>${lab}</option>`).join("")}
+          </select>
+          <small>${b.options.num_ctx ? "in use: " + b.options.num_ctx : "Ollama's default"}</small></div>
+      </div></div>`;
+  }).join("");
+  document.querySelectorAll("#botsBody .bot").forEach(row => {
+    const bot = row.dataset.bot;
+    row.querySelector(".bsel").onchange = e => postBots({bot, model: e.target.value});
+    row.querySelectorAll("[data-f]").forEach(inp => {
+      inp.onchange = e => {
+        const f = e.target.dataset.f; let val = e.target.value;
+        val = val === "" || (val === "0" && f !== "gpu_pct") ? null : Number(val);
+        postBots({bot, [f]: val});
+      };
+      if(inp.type === "range") inp.oninput = e => {
+        const b = e.target.parentNode.querySelector("label b"), f = e.target.dataset.f;
+        const n = Number(e.target.value);
+        b.textContent = f === "cores" ? (n || "auto") : f === "gpu_pct" ? n + "%" : (n ? n + " GB" : "none");
+      };
+    });
+  });
+}
+
+function renderModels(v){
+  const best = (v.best_coding||{}).model;
+  const labels = v.labels || {};
+  $("#modelsTag").textContent = v.models.filter(m => m.installed && !m.blocked).length
+    + " ready of " + v.models.length + (v.ollama_online ? "" : " · OLLAMA IS NOT ANSWERING");
+  $("#modelsBody").innerHTML = v.models.map(m => {
+    const t = m.fit.tier, sp = m.fit.speed, p = PULLS[m.id];
+    const tags = (m.labels||[]).map(l => (labels[l]||{}).text || l).join(" · ");
+    let action;
+    if(p && !p.done){
+      const pct = p.total ? Math.round(100 * p.completed / p.total) : 0;
+      action = `<div class="mwhy">downloading ${pct}%</div><div class="prog"><i style="width:${pct}%"></i></div>`;
+    } else if(m.blocked) action = `<div class="mwhy">${esc(m.blocked)}</div>`;
+    else if(m.installed === null) action = `<div class="mwhy">cannot check - Ollama is not answering</div>`;
+    else if(m.installed) action = `<div class="mwhy" style="color:var(--onprem)">&#10003; downloaded</div>`;
+    else action = `<button class="dl" data-pull="${esc(m.id)}" ${v.ollama_online ? "" : "disabled"}
+        title="Asks first. Downloads from the Ollama registry through your local Ollama.">Download ${m.weights_gb} GB</button>`
+        + (p && p.done && !p.ok ? `<div class="mwhy" style="color:var(--crit)">failed: ${esc(p.error)}</div>` : "");
+    return `<div class="mrow ${m.installed && !m.blocked ? "" : "off"}">
+      <div class="mnm"><b>${esc(m.name)}</b>${m.id === best ? '<span class="best">&#9733; best for coding here</span>' : ""}${m.custom ? '<span class="best" style="border-color:var(--muted);color:var(--muted)">yours</span>' : ""}
+        <span>${esc(m.id)} &middot; ${esc(m.vendor)} &middot; ${esc(m.origin)}${m.custom ? " (declared)" : ""} &middot; ${esc(m.license)} &middot; ${esc((m.roles||[]).join(", "))}${tags ? " &middot; " + esc(tags) : ""}</span></div>
+      <div class="msz">${m.weights_gb} GB</div>
+      <div><span class="tier" title="${esc(t.why)}"><i style="background:${TIERC[t.id]}"></i>${esc(t.label)}</span>
+        ${sp.tok_s ? `<div class="mwhy est" title="${esc(sp.basis)}">~${sp.tok_s} tok/s, estimate</div>` : ""}</div>
+      <div>${action}${m.custom ? ` <button class="copy" data-rm="${esc(m.id)}">remove</button>` : ""}</div></div>`;
+  }).join("") + (v.catalog_notes||[]).map(n => `<div class="note" style="color:var(--warn)">${esc(n)}</div>`).join("");
+  document.querySelectorAll("[data-pull]").forEach(b => b.onclick = () => pullModel(b.dataset.pull));
+  document.querySelectorAll("[data-rm]").forEach(b => b.onclick = async () => {
+    const r = await fetch("/api/models/custom/remove", {method:"POST", body: JSON.stringify({model: b.dataset.rm})});
+    const st = await r.json(); if(r.ok) renderBots(st, true); else say("Not removed", st.error);
+  });
+}
+
+async function pullModel(id){
+  let r = await fetch("/api/models/pull", {method:"POST", body: JSON.stringify({model: id})});
+  let st = await r.json();
+  if(r.status === 409 && st.confirm_challenge){
+    const ok = await askConfirm("Download " + id + "?",
+      st.error + "\n\nThe download is made by your local Ollama and is written to the audit log. "
+      + "It is refused while the sovereign posture is armed.", "Download");
+    if(!ok) return;
+    r = await fetch("/api/models/pull", {method:"POST",
+      body: JSON.stringify({model: id, confirm: st.confirm_challenge})});
+    st = await r.json();
+  }
+  if(!r.ok){ say("Download refused", st.error || "refused", "egress"); return; }
+  PULLS[id] = st.pull; renderBots(st.bots, true);
+  say("Downloading " + id, "Progress is shown in Settings > Models.", "local");
+}
+
+function onPull(e){
+  PULLS[e.model] = Object.assign(PULLS[e.model] || {model: e.model}, e);
+  if(e.done){
+    say(e.ok ? "Downloaded " + e.model : "Download failed: " + e.model,
+        e.ok ? "It can now be selected for a bot." : e.error, e.ok ? "local" : "egress");
+    fetch("/api/bots").then(r => r.json()).then(v => renderBots(v, true));
+  } else if(BOTS && !settingsBusy()) renderModels(BOTS);
+}
+
+function renderHw(v){
+  const h = v.hardware; if(!h) return;
+  const src = x => x.source === "assumed" ? ` <em>(assumed${x.note ? ": " + esc(x.note) : ""})</em>` : "";
+  const o = h.ollama || {};
+  const mode = {"system-service":"a system service (its settings need an administrator)",
+    "managed":"installed for this user by ai-paladin setup", "user":"installed for this user",
+    "none":"NOT INSTALLED"}[o.mode] || o.mode;
+  $("#hwBody").innerHTML = `
+    CPU&nbsp;&nbsp;&nbsp; <b>${esc(h.cpu.model||"unknown")}</b> &middot; ${h.cpu.cores||"?"} cores, ${h.cpu.threads||"?"} threads${src(h.cpu)}<br>
+    RAM&nbsp;&nbsp;&nbsp; <b>${h.ram.total_gb||"?"} GB</b>, ${h.ram.available_gb||"?"} GB available${src(h.ram)}<br>
+    ${(h.gpus||[]).map(g => `GPU&nbsp;&nbsp;&nbsp; <b>${esc(g.name)}</b> &middot; ${esc(g.kind||"unknown")}, ${g.vram_total_gb ? g.vram_total_gb + " GB" : "size unknown"}${src(g)}<br>`).join("") || "GPU&nbsp;&nbsp;&nbsp; none found<br>"}
+    ${h.npu && h.npu.present ? "NPU&nbsp;&nbsp;&nbsp; present, not used (Ollama cannot use it)<br>" : ""}
+    Disk&nbsp;&nbsp; <b>${h.disk.free_gb == null ? "?" : h.disk.free_gb} GB free</b> at ${esc(h.disk.path)}${src(h.disk)}<br>
+    Ollama <b>${esc(mode)}</b>, ${o.answering ? "answering" : '<em>not answering</em>'}
+    ${o.mode === "none" ? "<br>Run <b>ai-paladin setup</b> in a terminal: it asks before each download and needs no sudo." : ""}
+    ${o.mode === "system-service" && !o.answering ? "<br>An administrator starts it: <b>sudo systemctl start ollama</b>" : ""}`;
+}
+
+$("#amAdd").onclick = async () => {
+  const roles = [...document.querySelectorAll(".amRole:checked")].map(c => c.value);
+  const body = {id: $("#amId").value.trim(), name: $("#amName").value.trim(),
+    vendor: $("#amVendor").value.trim(), origin: $("#amOrigin").value.trim(),
+    license: $("#amLic").value.trim(), roles, weights_gb: Number($("#amSize").value),
+    labels: $("#amCoding").checked ? ["coding"] : []};
+  const r = await fetch("/api/models/custom", {method:"POST", body: JSON.stringify(body)});
+  const st = await r.json();
+  $("#amMsg").textContent = r.ok ? "Added " + body.id + "." : "Not added: " + (st.error||"refused");
+  $("#amMsg").style.color = r.ok ? "var(--onprem)" : "var(--crit)";
+  if(r.ok){ renderBots(st, true);
+    ["amId","amName","amVendor","amOrigin","amLic","amSize"].forEach(i => $("#" + i).value = ""); }
+};
+
+async function pollBots(){
+  try{ renderBots(await (await fetch("/api/bots")).json()); }catch(err){}
+  setTimeout(pollBots, 5000);
+}
+
+/* ---------- Metrics rail: bots, K/V cache, files ---------- */
+function renderBotRes(v){
+  const kv = v.kv || {};
+  const mem = Object.fromEntries((kv.models||[]).map(m => [m.model, m]));
+  $("#botRes").innerHTML = v.bots.map(b => {
+    const o = b.options || {}, live = mem[b.model];
+    const set = [o.num_thread ? o.num_thread + " cores" : "cores auto",
+                 o.num_gpu === 0 ? "CPU only" : (o.num_gpu ? o.num_gpu + " layers on GPU" : "GPU auto"),
+                 o.num_ctx ? "ctx " + o.num_ctx : null].filter(Boolean).join(" · ");
+    return `<div class="frow"><div class="fn">${esc(b.id)}
+        <span>${b.model ? esc(b.model) : "stopped"}</span></div>
+      <div class="fpath">${b.model ? esc(set) : esc(b.stopped)}</div>
+      ${b.model ? `<div class="fpath">${live ? `in memory now: <b style="color:var(--ink)">${live.memory_gb} GB</b>${live.vram_gb ? " (" + live.vram_gb + " GB on GPU)" : ""}` : "not loaded"}
+        ${b.settings.ram_gb ? " · budget " + b.settings.ram_gb + " GB" : ""}${b.need ? " · planned " + b.need.total_gb + " GB" : ""}</div>` : ""}</div>`;
+  }).join("");
+}
+
+function renderKv(kv){
+  if(!kv || !kv.in_force) return;
+  const f = kv.in_force;
+  $("#kvTag").textContent = "in force: " + f.type;
+  const tq = kv.turboquant || {};
+  const rows = (kv.models||[]).map(m => {
+    const calc = Object.fromEntries(m.calculated.map(r => [r.type, r]));
+    const now = calc[f.type];
+    const basis = m.dimensions === "assumed" ? "assumed size class" : "calculated from the model's dimensions";
+    return `<div class="frow"><div class="fn">${esc(m.model)}
+        <span>${m.memory_gb} GB in memory${m.ctx_known ? "" : ", context assumed"}</span></div>
+      <div class="fpath">cache at f16: ${calc.f16.kv_gb} GB (context ${m.ctx}; ${basis})</div>
+      ${now && f.type !== "f16" ? `<div class="fpath">saving now with ${esc(f.type)}: <b style="color:var(--onprem)">${now.saved_gb} GB (${now.saved_pct}%)</b>, calculated</div>` : ""}
+      <div class="fpath">${m.measured_saved_gb != null
+        ? `measured on this machine: <b style="color:var(--onprem)">${m.measured_saved_gb} GB</b> less than under f16`
+        : (f.type === "f16" ? `would save: q8_0 ${calc.q8_0.saved_gb} GB · q4_0 ${calc.q4_0.saved_gb} GB, calculated`
+           : "measured saving: not yet - it needs one reading of this model under f16 too")}</div>
+      <div class="fpath est">TurboQuant (3-bit) would save ${calc.turbo3.saved_gb} GB (${calc.turbo3.saved_pct}%) - estimate, not running</div></div>`;
+  }).join("");
+  $("#kvBody").innerHTML =
+    `<div class="fpath">Type in force: <b style="color:var(--ink)">${esc(f.type)}</b> &mdash; ${esc(f.source)}`
+    + (kv.pending ? `<br><span class="weak">Settings chose ${esc(kv.chosen)}; it is not in force yet.</span>` : "") + `</div>`
+    + (rows || `<div class="empty">${kv.ollama_online ? "No model is loaded" : "Ollama is not answering"}</div>`)
+    + (rows ? `<div class="metric"><span>Saved now, all loaded models</span><span>${kv.saved_now_gb == null ? "unknown" : kv.saved_now_gb + " GB"}</span></div>
+       <div class="metric"><span class="est">TurboQuant would save (estimate)</span><span class="est">${tq.would_save_gb} GB</span></div>` : "")
+    + `<div class="note">${esc(tq.why||"")}</div>`;
+}
+
+function renderFiles(files){
+  const size = n => n < 1024 ? n + " B" : n < 1048576 ? (n/1024).toFixed(1) + " KB" : (n/1048576).toFixed(1) + " MB";
+  $("#filesBody").innerHTML = files.map(f => `<div class="frow">
+      <div class="fn">${esc(f.name)}<span>${f.exists ? size(f.bytes) : "not written yet"}</span></div>
+      <div class="fpath">${esc(f.path)}<button class="copy" data-copy="${esc(f.path)}">copy</button></div>
+      <div class="fpath" style="color:var(--dim)">${esc(f.what)}</div></div>`).join("");
+  document.querySelectorAll("[data-copy]").forEach(b => b.onclick = () => {
+    try{ navigator.clipboard.writeText(b.dataset.copy); b.textContent = "copied"; }
+    catch(err){ b.textContent = "select the path to copy"; }
+  });
+}
 
 /* ---------- wiring ---------- */
 $("#send").onclick = send;

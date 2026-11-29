@@ -669,7 +669,8 @@ def state() -> dict:
     for m in cat.get("models", []):
         e = enriched(m)
         a = fit.assess(e, hw, on, kv_type=kv)
-        is_in = is_installed(m["id"], names)
+        # None: Ollama is not answering, so it cannot be told.
+        is_in = None if names is None else is_installed(m["id"], names)
         why = ""
         if not m["license_ok"]:
             why = ("licence %s is not on the allowlist (%s)"
@@ -681,7 +682,7 @@ def state() -> dict:
         models.append(dict(
             m, installed=is_in,
             blocked=why,                       # a rule refuses it outright
-            downloadable=not why and not is_in,
+            downloadable=not why and is_in is False,
             fit=a, pull="ollama pull %s" % m["id"]))
 
     bots = []
