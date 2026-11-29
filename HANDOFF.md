@@ -245,18 +245,22 @@ not new code, unless it fails.
    patterns added to `security/policies/commands.yaml`
    (`ai-paladin setup`, `ollama pull`).
 
-### (e3) Planned next: package log and vulnerability panel (v0.5.0)
+### (e3) Planned next: package log and vulnerability panel (v0.5.0), install guard (v0.6.0)
 
 Not started, and not to start until `feature/v0.4.0` is merged. The
-plan and its todo list are `ai-paladin/docs/ROADMAP.md` section 10, on
+plan and its todo lists are `ai-paladin/docs/ROADMAP.md` section 10, on
 branch `feature/package-log-and-cve-panel` (cut from `feature/v0.4.0`;
-it holds the plan only). Step 0 is Rob answering the open questions
-at the end of that section. Decided so far (2026-11-29): the install
-guard is a toggle that defaults to block, and system packages get
-the same treatment as their own scope; the three project scopes
-are scanned by default, each switchable; the scan is on by default and
-sends nothing in the sovereign posture, with a README note required. The matching GitHub issue text
-is `DISTRIBUTION/ISSUE_package_log_and_cves.md`; Rob files it.
+it holds the plan only). The matching GitHub issue text is
+`DISTRIBUTION/ISSUE_package_log_and_cves.md`; Rob files it.
+
+Decided by Rob on 2026-11-29: v0.5.0 logs and scans and does not block
+an install; the install guard (a toggle defaulting to block, a
+severity drop-down, the same for system packages) is v0.6.0. All four
+scan scopes are on by default and each has a switch. The scan sends
+nothing in the sovereign posture, and the README must say so. System
+findings count only when a fix exists, and the top bar shows project
+and system scores side by side. Still open: the offline database, and
+three v0.6.0 questions with working answers in the plan.
 
 ### (f) Ubuntu PPA
 
