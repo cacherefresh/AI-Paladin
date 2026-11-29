@@ -40,8 +40,8 @@ Nothing here is ever published or pushed by an agent. Every upload and every
 - [x] Put a copy of `LICENSE` (and `NOTICE`) inside `vscode/ai-paladin/` - the packaging tool looks for it there. `tests/test_vscode_extension.py` fails if the copy drifts from the root `LICENSE` (2026-11-29)
 - [x] v0.4.0: side-bar chat, workspace folder registration, reviewed edits applied only on Accept; edit handling tested under node (`vscode/ai-paladin/test/extension.test.js`) (2026-11-29)
 - [ ] **(Rob)** Build locally with `npx @vscode/vsce package` (it fetches the packaging tool from npm) and install the `.vsix` by hand. The side bar, the diff and Accept / Reject have only been tested against a stand-in editor, not in a real VS Code window: open a scratch folder, ask for a change, accept one edit and reject another
-- [ ] **(Rob)** Create a Microsoft account / Azure DevOps organisation if you do not have one
-- [ ] **(Rob)** Register publisher ID `cacherefresh` at https://marketplace.visualstudio.com/manage - put **ℂacheℝefresh** in the display-name field
+- [x] **(Rob)** Create a Microsoft account / Azure DevOps organisation if you do not have one (2026-11-29)
+- [x] **(Rob)** Register publisher ID `cacherefresh` at https://marketplace.visualstudio.com/manage - put **ℂacheℝefresh** in the display-name field (2026-11-29; matches `publisher` in `package.json`)
 - [ ] **(Rob)** Create a Personal Access Token scoped to Marketplace → Manage only, with a short expiry
 - [ ] **(Rob)** First publish: `npx @vscode/vsce publish`
 - [ ] **(Rob)** Optional: verify `cacherefresh.com` as the publisher's domain, which puts a verified badge on the listing
