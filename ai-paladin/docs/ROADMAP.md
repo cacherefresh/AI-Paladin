@@ -931,6 +931,98 @@ blue (nothing known is allowed: the most protected). The closed drop-down
 takes the border colour of the selected level, and the score bands in the
 panel and on the top-bar chip use the same red / orange / amber / yellow.
 
+**System packages (decision, Rob, 2026-11-29: the same treatment, with
+their own controls).** Packages installed by the operating system's
+package manager are logged, scanned and guarded like project packages, as
+a separate scope with separate settings, because they behave differently:
+there are thousands of them, most were not installed by AI, and fixing one
+takes an administrator.
+
+Settings, under `vulnerability_scan.system_packages` in
+`router/policy.yaml`, each with a dashboard control:
+
+| Setting | Values | Default |
+|---|---|---|
+| `log` | on / off: write system-package installs an AI agent asks for to `packages.jsonl` | on |
+| `scan` | on / off: scan the system packages installed on this machine | on |
+| `install_guard.mode` | `block` or `log-only` | `block` |
+| `install_guard.max_allowed` | `none`, `low`, `medium`, `high`, `critical` | the same default as the project guard (question 3) |
+| `fixable_only` | on / off: count a finding only when the distribution has published a fixed version | on (question 7) |
+| `lock` | removes the dashboard controls | off |
+
+The toggle and the drop-down look and behave like the project guard's:
+blue border and "Blocking" when on, red border and "Log only" when off,
+levels coloured red, orange, amber, yellow, blue. Switching to `log-only`,
+raising `max_allowed`, or switching `scan` off is a weakening: confirmed,
+audited, reported WEAKENED at start-up.
+
+What is read, and how, without sudo:
+
+| Family | Installed packages | What an install would bring in |
+|---|---|---|
+| Debian, Ubuntu | `dpkg-query` | `apt-get -s install ...` (a simulation: lists every package and version, dependencies included) |
+| Fedora, RHEL, Rocky, Alma | `rpm -qa` | `dnf install --assumeno ...` |
+| openSUSE | `rpm -qa` | `zypper --non-interactive install --dry-run ...` |
+| Alpine | `apk info -v` | `apk add --simulate ...` |
+| Arch | `pacman -Q` | `pacman -S --print ...` |
+
+The release (for example Ubuntu 24.04) comes from `/etc/os-release`, and
+is part of the query, since a version that is vulnerable in one release is
+patched in another.
+
+**System install guard.** A system package manager can say in advance
+exactly what it would install, which a language package manager often
+cannot. So for `apt install`, `dnf install` and the like, the guard runs
+the simulation, checks every package and version in the result (the one
+asked for and everything it pulls in), and decides before anything is
+installed. Over the limit in `block` mode: refused, naming the package,
+the CVE, the score and the fixed version if there is one. All of it is
+logged either way.
+
+AI-Paladin runs the simulation and the read-only queries only. It never
+runs sudo, and never installs, upgrades or removes a system package.
+
+**Scanning the installed system.** At start, at most once a day by
+itself, and on **Scan now**. A typical desktop has two to three thousand
+packages; they are sent in batches. Results are kept apart from project
+findings in `vulns.json`.
+
+**In the panel and the top bar.** The Vulnerabilities panel has two
+groups, **Project and AI-installed** and **System**, each sorted worst
+first, each with its own count. The top-bar chip shows both, so a
+long-standing system finding cannot hide a new project one:
+`CVE 9.1 critical · system 7.8 high` (question 8).
+
+**Ratings.** A distribution often rates a CVE itself (Ubuntu's priority:
+negligible, low, medium, high, critical) and not every record has a CVSS
+score. The score is used where the record has one; otherwise the
+distribution's rating is mapped to the same band and labelled "distro
+rating". Nothing is guessed.
+
+**Explore solutions and Suggest hardening for a system package.** The
+explanation is the same dialog. The hardening suggestion is a command for
+an administrator, shown as text with a Copy button, for example
+`sudo apt install --only-upgrade openssl`, plus where it applies a note
+that the fix needs a reboot or a subscription (Ubuntu Pro / ESM).
+AI-Paladin does not run it.
+
+Limits, stated in the panel:
+
+- **Coverage depends on the distribution.** OSV.dev carries Debian,
+  Ubuntu, Alpine, Rocky, AlmaLinux, Red Hat and SUSE records. On a
+  distribution it does not cover (Fedora and Arch at the time of writing;
+  to be re-checked when built), system packages are logged and the panel
+  says "not scanned on this distribution". The guard then follows the
+  "no answer" rule (question 4).
+- **Snap, Flatpak and AppImage** are logged when an agent asks for them,
+  and not scanned.
+- **Software installed by hand** (a tarball, `make install`, a vendor
+  script) is invisible to the package manager and so to this scan.
+- **The kernel that is running** may be older than the one installed; the
+  panel says so when they differ.
+- **It reports the package version**, not whether the vulnerable feature
+  is in use or reachable.
+
 **Severity.** Each finding carries its CVSS base score (0.0 to 10.0) and
 band (low / medium / high / critical) from the database record. Where a
 record has no score, it is shown as "unscored", sorted after scored ones,
@@ -1035,6 +1127,25 @@ gate file or the hook and need Rob's review.
       a fixed version, text for anything else.
 - [ ] 13. Status-bar item in the extension shows the highest score beside
       the posture.
+- [ ] 13a. **(gate)** `system_packages` settings in `policy.yaml` (`log`,
+      `scan`, `install_guard`, `fixable_only`, `lock`) and their
+      per-machine overrides, with the weakening rules.
+- [ ] 13b. `server/syspkgs.py`: the distribution and release from
+      `/etc/os-release`; the installed-package reader for each family
+      (injectable, like `hwprobe.System`, so tests need no real package
+      manager); source-package names for Debian and Ubuntu.
+- [ ] 13c. System scan: batched OSV queries by release, the once-a-day
+      limit, `fixable_only`, the distribution-rating mapping, the
+      "not scanned on this distribution" state, the running-kernel note.
+- [ ] 13d. **(gate)** System install guard: the parser recognises system
+      package commands (with and without `sudo`); the router runs the
+      package manager's simulation, checks every package in the result,
+      and the hook refuses over-limit installs in `block` mode. Fixtures
+      for each family's simulation output.
+- [ ] 13e. Dashboard: the System group in the panel; the second toggle and
+      drop-down; the two-part top-bar chip.
+- [ ] 13f. Suggest hardening for system packages: the administrator's
+      command as text with Copy; reboot and subscription notes.
 - [ ] 14. Docs: README, AGENTS.md (what the log covers and does not; scan
       is egress; advice is advice), manual slides, CHANGELOG, HANDOFF.
       Version 0.5.0.
@@ -1044,7 +1155,8 @@ gate file or the hook and need Rob's review.
 
 ### Open questions for Rob
 
-1. **What to scan by default.** Recommended: all three (the package log,
+1. **What to scan by default.** Decided for system packages: scanned, as
+   their own scope. For the rest, recommended: all three (the package log,
    the registered project folder, AI-Paladin's own environment). The
    project folder is where most findings will be.
 2. **Sending names to OSV.dev.** Recommended: on by default as asked, off
@@ -1064,11 +1176,19 @@ gate file or the hook and need Rob's review.
 5. **Unscored findings** (a record with no CVSS score): treat as over the
    limit, or as under it? Recommended: over the limit unless `max_allowed`
    is `critical`, since an unscored record is still a known vulnerability.
-6. **System packages** (`apt`, `dnf`): log them, yes. Scan them? OSV covers
-   Debian and Ubuntu, but matching installed system packages is a larger
-   job. Recommended: log now, scan later.
-7. **Offline database** for sovereign nodes (import an OSV export by hand).
+6. **Offline database** for sovereign nodes (import an OSV export by hand).
    Recommended: a follow-up, noted here, not in v0.5.0.
+7. **`fixable_only` for system packages.** Recommended: on. Most machines
+   carry dozens of system CVEs the distribution has not fixed or has
+   judged minor; counting them would leave the chip red with nothing the
+   team can do. Off shows everything.
+8. **The top-bar chip with two scopes.** Recommended: show both
+   (`CVE 9.1 critical · system 7.8 high`). The alternative is one number,
+   the highest of either.
+9. **Sending the whole system package list to OSV.dev.** It is a fuller
+   picture of the machine than a project's dependencies. Recommended: on
+   by default as with project packages, refused when sealed, with its own
+   switch so a team can scan projects but not the system.
 
 ---
 

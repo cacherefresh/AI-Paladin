@@ -26,6 +26,13 @@ Planned for v0.5.0, after v0.4.0 is merged. Full design and limits:
   adding a dependency, is refused when the named version is over that
   level. Switching to log-only or raising the level needs a confirmation
   and is reported as WEAKENED.
+- **System packages** (apt, dnf, zypper, apk, pacman): the same treatment
+  as a separate scope with its own settings and the same defaults - logged,
+  scanned (the installed system, at most daily), and guarded with its own
+  block / log-only toggle and severity drop-down. The system guard runs
+  the package manager's own simulation first, so it checks everything an
+  install would bring in before anything is installed. Fixes are shown as
+  a command for an administrator; AI-Paladin never runs sudo.
 - **Colours**: the guard toggle has a blue border when on (protected) and a
   red border when off (vulnerable); green means active. The drop-down's
   levels run red (critical), orange, amber, yellow, blue (none allowed).
@@ -46,6 +53,8 @@ Planned for v0.5.0, after v0.4.0 is merged. Full design and limits:
   from lockfiles afterwards).
 - Block a person installing by hand, or judge an install with no version
   pinned before it runs (those are scanned afterwards and flagged).
+- Scan system packages on a distribution the database does not cover, or
+  software installed by hand outside the package manager.
 - Find flaws in your own code, or call anything "safe".
 - Install, upgrade or remove anything by itself.
 
@@ -70,6 +79,14 @@ Planned for v0.5.0, after v0.4.0 is merged. Full design and limits:
 - [ ] 11. Explore solutions dialog
 - [ ] 12. Suggest hardening
 - [ ] 13. Extension status bar shows the highest score
+- [ ] 13a. System-package settings in `policy.yaml` (gate change)
+- [ ] 13b. Installed-package reader per distribution family
+- [ ] 13c. System scan: batches, daily limit, fixable-only, distro ratings
+- [ ] 13d. System install guard using the package manager's simulation
+      (gate change)
+- [ ] 13e. Dashboard: System group, second toggle and drop-down, two-part
+      chip
+- [ ] 13f. Hardening suggestion for system packages (admin command, text)
 - [ ] 14. Docs, manual, version 0.5.0
 - [ ] 15. Live check with a known-vulnerable dependency
 
@@ -83,5 +100,11 @@ Planned for v0.5.0, after v0.4.0 is merged. Full design and limits:
 4. When the guard cannot get an answer (sealed, offline, timeout): refuse
    the install, or allow and log it as not checked?
 5. A finding with no CVSS score: over the limit, or under it?
-6. Scan system packages (apt, dnf), or only log them for now?
-7. Offline vulnerability database for sovereign nodes: now or later?
+6. Offline vulnerability database for sovereign nodes: now or later?
+7. Decided: system packages get the same treatment, with their own
+   controls. Open: count only findings the distribution has fixed
+   (recommended: yes)?
+8. Top-bar chip: project and system scores side by side (recommended), or
+   one number?
+9. Is sending the whole system package list to OSV.dev acceptable by
+   default?
