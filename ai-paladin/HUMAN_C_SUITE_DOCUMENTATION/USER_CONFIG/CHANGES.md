@@ -3,7 +3,45 @@
 What changed between versions of the configuration manual. The newest
 manual lives in `latest/`. Frozen folders are not edited.
 
-## latest (v0.3.0)
+## latest (v0.4.0)
+
+The v0.4.0 manual, 23 pages (the v0.3.0 manual had 17). Built on
+2026-11-29 with `build_pdfs.sh --manual`.
+
+New slides:
+
+- 3, "From pip install to running": `ai-paladin setup`, the no-sudo
+  Ollama install, what happens when Ollama is not answering.
+- 4, "Two menus that fold away": Settings across the top, Metrics in
+  the right-hand bar.
+- 13, "One model per bot, with its own resources": the bots, what each
+  control really does, shared models, stopped bots.
+- 14, "Only US models, unless a person says otherwise": the
+  `model_origin` rule, where it is enforced, its limit.
+- 16, "The GPU switch, and K/V cache compression": fit tiers; measured,
+  calculated and estimated savings; TurboQuant is not running.
+- 22, "Chat in the side bar; edits only when you accept": the VS Code
+  extension.
+
+Changed slides:
+
+- Default settings: rows for bot models, model origin, GPU and K/V
+  cache; the on-prem "fallback" model is gone.
+- 12, models: "Pick a model; nothing is downloaded unasked" - the
+  Download button, custom models. It replaces "AI-Paladin never
+  downloads one".
+- Several models: the clerk row is `granite4:350m`; Devstral is marked
+  not US.
+- Commands: `ai-paladin setup`, `doctor`, `models`.
+- The Claude Code hook: blocked commands include `ai-paladin setup` and
+  `ollama pull`.
+- Honest limits: model rules check labels, the RAM figure is a budget,
+  what has not been measured. "Editable install only" is removed; the
+  package installs from a wheel.
+
+## v0.3
+
+Frozen. Do not edit. The v0.3.0 manual (17 pages).
 
 The HTML that was current after PRs #7, #8 and #9, with cover and
 version labels updated from v0.1.0 to v0.3.0.

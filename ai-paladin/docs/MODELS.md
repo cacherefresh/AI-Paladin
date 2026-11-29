@@ -7,10 +7,21 @@ The catalog itself is `models/catalog.yaml`.
 
 - **Open-weight and OSI-licensed only.** The catalog's `license_allowlist`
   is Apache-2.0 and MIT. Other entries are listed but disabled, with the reason.
-- **No models from Chinese labs.** Owner's decision, 2026-11-19. This rules
-  out Qwen, DeepSeek, GLM, Kimi and MiniMax, and fine-tunes built on them.
-- **The server never downloads a model.** Pulling is egress. The picker
-  shows the pull command; a person runs it.
+- **US vendors only, by default.** `model_origin` in `router/policy.yaml`
+  restricts every bot to models whose catalog `origin` is US, and the router
+  enforces it when a model is selected, run or downloaded (owner's decision,
+  2026-11-29; it supersedes the 2026-11-19 "no models from Chinese labs"
+  rule, which it includes). Non-US models stay in the catalog, greyed out
+  with the reason. `origin` is a recorded label - the vendor's country - not
+  a check of where weights came from. `all-minilm` has a mixed history and
+  is counted as US by the owner's decision; its entry says so.
+- **A model is never downloaded unasked.** Pulling is egress. A missing
+  model has a Download button; the download starts only after a person
+  confirms that one model, and never while the sovereign posture is armed.
+  `ai-paladin setup` offers the same in a terminal.
+- Every entry states which bots may use it (`roles`): `sentry` needs an
+  embedding model with a measured `sentry_threshold`; `clerk` wants a small,
+  fast one; `engineer` is the on-prem model that answers.
 - Labels describe what a model is good for. A model can carry several:
   `better for coding`, `research + computer use`, `research / planning`.
 
@@ -79,9 +90,52 @@ The iGPU shares system RAM, so it mainly speeds up prompt processing. Decode
 is still bound by the same memory bandwidth. Benchmark with `bench/bench.py`
 before and after, and keep whichever is faster.
 
+## Getting Ollama and the models
+
+`ai-paladin setup` does this for you, one yes/no per download, without sudo
+(see the root README, "Install and run"). By hand:
+
+- **Ollama.** The official installer (`curl -fsSL
+  https://ollama.com/install.sh | sh`) installs system-wide and needs sudo.
+  Without sudo, unpack the release archive
+  (`ollama-linux-amd64.tar.zst`, or `-arm64`) into a folder of your own and
+  run `bin/ollama serve` from it; `ai-paladin setup` puts it in
+  `~/.local/share/ai-paladin/ollama`.
+- **Models.** `ollama pull <tag>` for each tag in the catalog you want.
+  `ai-paladin models` lists them and what is installed.
+
+### Air-gapped machines
+
+Pull on a connected machine, then copy the model store across
+(`~/.ollama/models`, or `/usr/share/ollama/.ollama/models` for a system
+service). Nothing in AI-Paladin needs the internet once Ollama and the
+models are in place, and a node pinned to the sovereign posture downloads
+nothing.
+
+## Your own models
+
+Hardware bigger than this list assumes can run models that are not in it.
+`ai-paladin models add` (or Settings > Add a model) writes an entry to
+`custom_models.yaml` in your settings folder:
+
+```bash
+ai-paladin models add --id mymodel:70b --name "My Model 70B" \
+    --vendor Acme --origin US --license Apache-2.0 \
+    --roles engineer --size-gb 42 --coding
+```
+
+The licence allowlist and the origin rule apply to it. The origin is what
+you declare; AI-Paladin cannot verify it. To allow another licence, widen
+`license_allowlist` in your own copy of `catalog.yaml`, on purpose.
+
 ## Not done
 
-- The sentry/clerk tier still uses `qwen3:0.6b` (Alibaba). It is part of the
-  keyword gate's advisory layer, so replacing it needs a re-bench of gate
-  accuracy first.
-- Hardware probe and fit colouring (ROADMAP section 8, phases 1-2).
+- The clerk's default moved from `qwen3:0.6b` (Alibaba) to the first
+  installed US clerk model in the catalog. The candidates' triage accuracy
+  and speed have **not yet been measured on this hardware**; until `bench/`
+  has those numbers, the catalog's order for the clerk is a judgement, not a
+  result.
+- `granite-embedding:30m` has no measured `sentry_threshold`, so it cannot
+  be selected for the sentry yet.
+- Digest pinning: a pulled model's digest is not yet checked against the
+  catalog.

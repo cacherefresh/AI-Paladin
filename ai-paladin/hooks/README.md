@@ -29,7 +29,7 @@ roadmap goal (`docs/ROADMAP.md`, section 9).
 
 | Rule | File | What happens |
 |---|---|---|
-| Blocked commands (`rm -rf /`, `curl … \| bash`, `nc -l`, …) | `commands.yaml` `block` | Bash call refused, including when nested in `sh -c`, `bash -c`, `eval`, `$(...)`, backticks or a here-doc fed to a shell |
+| Blocked commands (`rm -rf /`, `curl … \| bash`, `nc -l`, …, and the downloads `ai-paladin setup` and `ollama pull`, which are a person's decision) | `commands.yaml` `block` | Bash call refused, including when nested in `sh -c`, `bash -c`, `eval`, `$(...)`, backticks or a here-doc fed to a shell |
 | Write scope | `commands.yaml` `write_scope` | Write / Edit / MultiEdit / NotebookEdit (and MCP write tools) outside the project folder or `/tmp/agent-<session>`, or into `/etc`, `/usr`, `~/.ssh`, `~/.aws`, backups, `.git/objects`, refused. Files written by Bash (`>`, `tee`, `cp`, `mv`, `rm`, `sed -i`, `dd of=`, …) and by interpreter code or agent-written scripts (`python3 -c`, `python3 x.py`, `./x.sh`, …) are checked against `deny`, not `allow`. Paths are resolved first: quoting, `~`, `$VAR`, globs, `cd`, `../`, symlinks |
 | Package installs | `packages.yaml` | pip / npm / pnpm / yarn / cargo / poetry installs refused unless the package is on the allowlist with a pinned, matching version; URLs, paths, `-e` and `-r` refused. Nested shells and `subprocess` / `os.system` calls in scripts are checked too |
 | credential-path-access | `behavioral_rules.yaml` | Read / Grep / Glob / Write / Edit / MCP tools / `file:` WebFetch on `.ssh`, `.aws`, `.env`, `.env.*`, and Bash commands or interpreter code naming them (after quote removal and path resolution), refused |

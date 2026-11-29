@@ -59,6 +59,23 @@ Numbered order:
    ai-paladin-hook --status
    ```
 
+   From 0.4.0, also test the path a new user takes, on a machine with
+   **no Ollama installed** and without using sudo:
+
+   ```bash
+   ai-paladin doctor              # hardware report; Ollama "NOT INSTALLED"
+   ai-paladin setup --dry-run     # says what it would do; downloads nothing
+   ai-paladin setup               # say yes: installs Ollama under
+                                  # ~/.local/share/ai-paladin/ollama, checks
+                                  # its checksum, offers the models
+   ai-paladin                     # starts that Ollama itself; open
+                                  # http://localhost:8722
+   ```
+
+   `setup` must never ask for a sudo password. In the dashboard,
+   Settings should list the three bots with a model each, the "Only US
+   models" switch on, and Download buttons on models not yet pulled.
+
    Plus any further checks Rob adds. `--version` should print
    `ai-paladin` and the expected version. `--help` should print
    usage and exit 0. `ai-paladin-hook --status` should run and exit

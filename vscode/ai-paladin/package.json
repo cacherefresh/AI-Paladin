@@ -2,7 +2,7 @@
   "name": "ai-paladin",
   "displayName": "ℂacheℝefresh's AI-Paladin",
   "description": "Chat with your on-prem AI-Paladin router from the VS Code side bar, review the edits it proposes as diffs, and see its egress posture in the status bar. The router enforces; this extension only shows, and applies an edit when you accept it.",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "publisher": "cacherefresh",
   "license": "Apache-2.0",
   "icon": "media/icon.png",

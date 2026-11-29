@@ -9,7 +9,7 @@
   ai-paladin/HUMAN_C_SUITE_DOCUMENTATION/build_pdfs.sh to regenerate the PDF.
   Every value on the "Default settings" slide is copied from the shipped
   files (router/policy.yaml, router/keywords.yaml, agents/roster.yaml,
-  models/catalog.yaml) as of v0.3.0. When a default changes, change it here.
+  models/catalog.yaml) as of v0.4.0. When a default changes, change it here.
 -->
 <style>
 :root{
@@ -32,7 +32,7 @@ body{counter-reset:slide;padding:24px 16px}
   display:flex;flex-direction:column;counter-increment:slide;
   box-shadow:0 2px 14px rgba(15,28,46,.12);break-after:page;page-break-after:always}
 .slide:last-child{break-after:auto;page-break-after:auto}
-.slide::after{content:"ℂacheℝefresh's AI-Paladin \00B7  Configuration manual \00B7  v0.3.0";
+.slide::after{content:"ℂacheℝefresh's AI-Paladin \00B7  Configuration manual \00B7  v0.4.0";
   position:absolute;left:17mm;bottom:8mm;font-family:var(--mono);font-size:9px;
   color:var(--dim);letter-spacing:.6px}
 .slide::before{content:counter(slide,decimal-leading-zero);position:absolute;
@@ -98,7 +98,7 @@ table.dense th{font-size:8.5px}
   <h1>ℂacheℝefresh's AI-Paladin<br>Configuration manual</h1>
   <p class="lead" style="max-width:70ch">What you can change, where it lives, how to change it &mdash;
   and what each change costs you in protection. Every default in this manual is read
-  from the files AI-Paladin ships with, version <strong>0.3.0</strong>.</p>
+  from the files AI-Paladin ships with, version <strong>0.4.0</strong>.</p>
   <div class="grid g3" style="margin-top:18px">
     <div class="card"><h3>Three folders</h3><p>Shipped defaults are read-only. Your settings
       live in your own folder. Logs live in a third. Nothing you change is lost on upgrade.</p></div>
@@ -151,7 +151,77 @@ protected      23 terms in 4 groups, 4 paths
   </div>
 </section>
 
-<!-- 3: defaults -->
+<!-- 3: setup -->
+<section class="slide">
+  <div class="kicker">Getting started &middot; ai-paladin setup</div>
+  <h2>From pip install to running</h2>
+  <div class="grid g2" style="grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr)">
+    <div>
+      <pre><span class="k">$ pip install ai-paladin</span>   <span class="c"># the router; downloads nothing else</span>
+<span class="k">$ ai-paladin setup</span>         <span class="c"># asks before each download; no sudo</span>
+<span class="k">$ ai-paladin</span>               <span class="c"># start: http://localhost:8722</span></pre>
+      <table class="dense" style="margin-top:10px">
+        <tr><th>setup step</th><th>What it does</th></tr>
+        <tr><td>This machine</td><td>Cores, RAM, GPUs, free disk, how Ollama is installed. Each value is
+          marked <em>detected</em> or <em>assumed</em>.</td></tr>
+        <tr><td>Ollama</td><td>If missing, installs it <strong>for your user only</strong>, under
+          <code>~/.local/share/ai-paladin/ollama</code>, from the official release archive, after checking
+          its SHA-256 against the release's own list.</td></tr>
+        <tr><td>Models</td><td>Recommends one per bot that fits and passes the model rules; offers to
+          download each.</td></tr>
+      </table>
+      <p class="note" style="margin-top:6px"><code>--dry-run</code> downloads nothing &middot;
+        <code>--yes</code> answers yes &middot; <code>ai-paladin doctor</code> is the report only.</p>
+    </div>
+    <div>
+      <div class="card ok"><span class="tag add">one yes at a time</span><h3>Nothing is fetched unasked</h3>
+        <p>Every download is its own yes/no, naming the source and the size first. Without a terminal, or
+        without a yes, nothing is fetched. A node pinned to the sovereign posture downloads nothing.</p></div>
+      <div class="card" style="margin-top:9px"><h3>When Ollama is not answering</h3>
+        <p><strong>No system service:</strong> AI-Paladin starts Ollama itself as your user, loopback only, and
+        stops it on exit. <strong>A system service:</strong> AI-Paladin never starts or reconfigures it &mdash;
+        that takes sudo &mdash; and prints the command. <strong>Not installed:</strong> the router still starts
+        and says to run <code>ai-paladin setup</code>.</p></div>
+      <div class="card warn" style="margin-top:9px"><span class="tag lim">the limit</span>
+        <h3>The checksum is not a signature</h3>
+        <p>It shows the download is complete and matches what was published. It comes from the same publisher
+        as the archive, so it does not prove who published it.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 4: dashboard -->
+<section class="slide">
+  <div class="kicker">The dashboard &middot; http://localhost:8722</div>
+  <h2>Two menus that fold away</h2>
+  <p class="lead" style="max-width:84ch">While you work, the chat has the room. Settings and Metrics open when
+    you want them &mdash; both at once, or neither &mdash; and the browser remembers.</p>
+  <div class="grid g2" style="margin-top:4px">
+    <div class="card"><span class="tag rep">top</span><h3>Settings &mdash; drops down from the top</h3>
+      <table class="dense">
+        <tr><td>Posture</td><td>Where unprotected work may go</td></tr>
+        <tr><td>Internet access</td><td>The on-prem model's three settings and method switches</td></tr>
+        <tr><td>Model rules</td><td>Only US models &middot; Use the GPU &middot; K/V cache compression</td></tr>
+        <tr><td>Bots</td><td>A row each: model, cores, GPU share, RAM budget, context</td></tr>
+        <tr><td>Models</td><td>Fit, estimate, Download, add a model</td></tr>
+        <tr><td>This machine</td><td>The hardware report</td></tr>
+      </table></div>
+    <div class="card"><span class="tag rep">right</span><h3>Metrics &mdash; the right-hand bar, folds to a strip</h3>
+      <table class="dense">
+        <tr><td>Nodes &middot; latency</td><td>What each node is doing, and the last task's timing</td></tr>
+        <tr><td>Session ledger</td><td>Tasks pinned, bytes withheld, tokens</td></tr>
+        <tr><td>K/V cache</td><td>Type in force, and the saving: measured, calculated, estimate</td></tr>
+        <tr><td>Bot resources</td><td>Each bot's settings beside Ollama's real memory use</td></tr>
+        <tr><td>Metric files</td><td>The full path, size and purpose of every audit file</td></tr>
+      </table></div>
+  </div>
+  <p class="note" style="margin-top:10px">The current posture stays in the header when Settings is closed.
+    <code>/?open=settings,metrics</code> opens them from a link. Every change made here goes to the router,
+    which checks it and writes it to the audit log; a change that lowers protection needs a confirmation the
+    router issues for that exact change.</p>
+</section>
+
+<!-- 5: defaults -->
 <section class="slide">
   <div class="kicker">Default settings</div>
   <h2>What you get out of the box, and how to change it</h2>
@@ -166,7 +236,9 @@ protected      23 terms in 4 groups, 4 paths
     <tr><td>Web limits</td><td>6 calls/task &middot; 600 KB/response &middot; 15 s timeout</td><td><code>policy.yaml</code></td><td><code>internet_access.limits</code></td></tr>
     <tr><td>Web domains</td><td><strong>Any public site</strong> &mdash; allowlist empty</td><td><code>policy.yaml</code></td><td><code>internet_access.allow_domains</code>: list domains to allow <em>only</em> those</td></tr>
     <tr><td>Web search</td><td>DuckDuckGo Lite</td><td><code>policy.yaml</code></td><td><code>internet_access.search.endpoint</code></td></tr>
-    <tr><td>On-prem model</td><td><code>gpt-oss:20b</code>, fallback <code>devstral-small-2</code></td><td>Dashboard picker</td><td>Saved to <code>local_models.yaml</code>; list in <code>catalog.yaml</code></td></tr>
+    <tr><td>Bot models</td><td>sentry <code>all-minilm</code> &middot; clerk: first installed US clerk model &middot; on-prem <code>gpt-oss:20b</code></td><td>Settings &rsaquo; Bots</td><td>Saved to <code>local_models.yaml</code>; list in <code>catalog.yaml</code></td></tr>
+    <tr><td>Model origin</td><td><strong>US only</strong>, every bot</td><td>Settings switch, or <code>policy.yaml</code></td><td><code>model_origin</code>; switching it off is confirmed, audited, WEAKENED</td></tr>
+    <tr><td>GPU &middot; K/V cache</td><td>GPU on &middot; cache <code>f16</code> (no compression)</td><td>Settings</td><td>Saved to <code>local_models.yaml</code></td></tr>
     <tr><td>Model licences allowed</td><td>Apache-2.0, MIT</td><td><code>catalog.yaml</code></td><td><code>license_allowlist</code></td></tr>
     <tr><td>Paraphrase gate (sentry)</td><td>On &middot; similarity 0.50 &middot; 150 ms budget</td><td><code>roster.yaml</code></td><td><code>threshold</code>, <code>enabled</code></td></tr>
     <tr><td>Misspelling gate</td><td>On &middot; similarity 0.85</td><td><code>roster.yaml</code></td><td><code>typo_gate.min_similarity</code></td></tr>
@@ -180,7 +252,7 @@ protected      23 terms in 4 groups, 4 paths
   not saved: every restart begins at the file's default.</p>
 </section>
 
-<!-- 4: shipped terms -->
+<!-- 6: shipped terms -->
 <section class="slide">
   <div class="kicker">Protected terms &middot; shipped defaults</div>
   <h2>Small and generic on purpose</h2>
@@ -212,7 +284,7 @@ protected      23 terms in 4 groups, 4 paths
   </div>
 </section>
 
-<!-- 5: overlay -->
+<!-- 7: overlay -->
 <section class="slide">
   <div class="kicker">Protected terms &middot; your overlay</div>
   <h2>Your keywords.yaml lists changes, not a copy</h2>
@@ -256,7 +328,7 @@ protected      23 terms in 4 groups, 4 paths
   </div>
 </section>
 
-<!-- 6: overlay rules -->
+<!-- 8: overlay rules -->
 <section class="slide">
   <div class="kicker">Protected terms &middot; the rules</div>
   <h2>Five rules the overlay follows</h2>
@@ -280,12 +352,12 @@ protected      23 terms in 4 groups, 4 paths
   </div>
 </section>
 
-<!-- 7: whole-file -->
+<!-- 9: whole-file -->
 <section class="slide">
   <div class="kicker">Policy, roster, catalog &middot; and the security rules</div>
   <h2>These are replaced whole</h2>
   <p class="lead">Put a <code>policy.yaml</code>, <code>roster.yaml</code> or <code>catalog.yaml</code> &mdash; or
-  <code>commands.yaml</code>, <code>packages.yaml</code>, <code>behavioral_rules.yaml</code> (slide 15) &mdash; in your
+  <code>commands.yaml</code>, <code>packages.yaml</code>, <code>behavioral_rules.yaml</code> (slide 20) &mdash; in your
   settings folder and it is used <strong>instead of</strong> the shipped one, all of it.</p>
   <div class="grid g3">
     <div class="card"><span class="tag rep">policy.yaml</span><h3>Postures &amp; internet</h3><p>The four
@@ -295,7 +367,7 @@ protected      23 terms in 4 groups, 4 paths
       clerk (triage), engineer (on-prem execution), consultant (BIG-AI). Models, budgets,
       thresholds, the misspelling gate.</p></div>
     <div class="card"><span class="tag rep">catalog.yaml</span><h3>Models offered</h3><p>Which models the
-      picker shows, the default and fallback, and the licence allowlist.</p></div>
+      picker shows, which bots may use each, the default, and the licence allowlist.</p></div>
   </div>
   <div class="grid g2" style="margin-top:14px">
     <div>
@@ -314,7 +386,7 @@ protected      23 terms in 4 groups, 4 paths
   </div>
 </section>
 
-<!-- 8: postures -->
+<!-- 10: postures -->
 <section class="slide">
   <div class="kicker">Routing posture &middot; policy.yaml &middot; dashboard mode cards</div>
   <h2>Where unprotected work goes</h2>
@@ -341,7 +413,7 @@ protected      23 terms in 4 groups, 4 paths
   </div>
 </section>
 
-<!-- 9: internet -->
+<!-- 11: internet -->
 <section class="slide">
   <div class="kicker">Internet access for the on-prem model &middot; policy.yaml &middot; dashboard</div>
   <h2>Three settings, three switches</h2>
@@ -380,41 +452,125 @@ protected      23 terms in 4 groups, 4 paths
   </div>
 </section>
 
-<!-- 10: models -->
+<!-- 12: models -->
 <section class="slide">
-  <div class="kicker">On-prem model &middot; catalog.yaml &middot; dashboard model picker</div>
-  <h2>Pick a model; AI-Paladin never downloads one</h2>
+  <div class="kicker">Models &middot; catalog.yaml &middot; Settings &rsaquo; Models</div>
+  <h2>Pick a model; nothing is downloaded unasked</h2>
   <div class="grid g3">
-    <div class="card"><h3>The picker</h3><p>Choose the on-prem model in the dashboard. The choice is saved
-      to <code>local_models.yaml</code> in your settings folder and survives restarts.</p></div>
-    <div class="card"><h3>The catalog</h3><p><code>catalog.yaml</code> lists what the picker offers, the
-      <code>default</code> (<code>gpt-oss:20b</code>) and the <code>fallback</code>
-      (<code>devstral-small-2</code>).</p></div>
+    <div class="card"><h3>The catalog</h3><p><code>catalog.yaml</code> lists every model offered, which
+      bots may use it (<code>roles</code>), its vendor's country (<code>origin</code>) and its licence.
+      Entries are listed best-first within a role.</p></div>
+    <div class="card"><h3>What the list shows</h3><p>For this machine: whether each model fits, in a tier
+      with a colour <strong>and</strong> a text label; an estimated speed, labelled an estimate; and why a
+      model is blocked, if it is.</p></div>
     <div class="card"><h3>The licence allowlist</h3><p>Only models whose licence is on
-      <code>license_allowlist</code> (Apache-2.0, MIT) can be selected. Others are shown, but greyed out.</p></div>
+      <code>license_allowlist</code> (Apache-2.0, MIT) can be used. Others are shown, greyed out.</p></div>
   </div>
-  <div class="grid g2" style="margin-top:14px">
+  <div class="grid g2" style="margin-top:12px">
     <div class="card warn"><span class="tag lim">downloading is egress</span>
-      <p>The router never pulls a model &mdash; that would be the router reaching the internet on its own.
-      A model you have not installed is shown with the exact command for <strong>a person</strong> to run,
-      outside the sovereign posture:</p>
-      <pre style="margin-top:6px"><span class="k">$ ollama pull gpt-oss:20b</span></pre></div>
+      <h3>The Download button</h3>
+      <p>A model you have not downloaded is greyed, with a <strong>Download</strong> button. It starts only
+      after you confirm that one model &mdash; the dialog states its size and source. It is refused while the
+      sovereign posture is armed, and for a model the licence or origin rule refuses. Start, finish and every
+      refusal are written to the audit log.</p>
+      <p>Ollama makes the connection, not the router, so the egress guard does not cover it. That is why the
+      posture is checked in code first.</p></div>
     <div>
-      <h3>Air-gapped machines</h3>
-      <p>Pull on a connected machine, then copy <code>~/.ollama/models</code> across. Ollama is a separate
-      program: AI-Paladin does not install it, and its own network access is outside AI-Paladin's guard.</p>
+      <h3>Your own models</h3>
+      <p>The built-in list is a starting guess for modest hardware. <strong>Add a model</strong> in Settings,
+      or run:</p>
+      <pre><span class="k">$ ai-paladin models add --id mymodel:70b \
+    --name "My Model" --vendor Acme --origin US \
+    --license Apache-2.0 --roles engineer --size-gb 42</span></pre>
+      <p class="note" style="margin-top:6px">Saved to <code>custom_models.yaml</code>. The licence and origin
+      rules apply. The origin is what you declare; AI-Paladin cannot verify it.</p>
+      <h3 style="margin-top:8px">Air-gapped machines</h3>
+      <p>Pull on a connected machine, then copy Ollama's model folder across.</p>
     </div>
   </div>
 </section>
 
-<!-- 11: several models -->
+<!-- 13: bots -->
+<section class="slide">
+  <div class="kicker">Bots &middot; Settings &rsaquo; Bots &middot; local_models.yaml</div>
+  <h2>One model per bot, with its own resources</h2>
+  <div class="grid g2" style="grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr)">
+    <div>
+      <table class="dense">
+        <tr><th>Bot</th><th>Job</th><th>Default model</th></tr>
+        <tr><td>sentry</td><td>Catches a protected term that was reworded</td><td><code>all-minilm</code></td></tr>
+        <tr><td>clerk</td><td>Labels each task</td><td>first installed US clerk model (<code>granite4:350m</code>)</td></tr>
+        <tr><td>engineer</td><td>The on-prem model that answers</td><td><code>gpt-oss:20b</code></td></tr>
+      </table>
+      <table class="dense" style="margin-top:10px">
+        <tr><th>Control</th><th>What it really does</th></tr>
+        <tr><td>Cores</td><td>Ollama's <code>num_thread</code> for that bot. Exact.</td></tr>
+        <tr><td>GPU share</td><td>Share of the model's layers on the GPU (<code>num_gpu</code>). 0 = CPU only.</td></tr>
+        <tr><td>RAM budget</td><td><strong>A budget the router enforces, not an operating-system limit.</strong> A model
+          that needs more is refused; the context is shortened to fit.</td></tr>
+        <tr><td>Context</td><td>Context length asked for (<code>num_ctx</code>).</td></tr>
+      </table>
+    </div>
+    <div>
+      <div class="card ok"><span class="tag add">saves memory</span><h3>The same model for several bots</h3>
+        <p>Two bots may use one model; Ollama keeps a single copy in memory. Ollama reloads a model when its
+        load-time options differ, so bots sharing a model share cores, GPU share and context &mdash; the row
+        shows <em>shared with &hellip;</em> &mdash; and keep their own per-request settings.</p></div>
+      <div class="card bad" style="margin-top:9px"><h3>A bot with no allowed model is stopped</h3>
+        <p>It never falls back to a model a rule refuses. A stopped sentry or clerk only removes advice: the
+        keyword gate runs without them.</p></div>
+      <div class="card" style="margin-top:9px"><h3>The sentry is particular</h3>
+        <p>A match threshold belongs to the embedding model it was measured for, so a sentry model needs a
+        <code>sentry_threshold</code> in the catalog before it can be selected.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 14: model rules -->
+<section class="slide">
+  <div class="kicker">Model rules &middot; policy.yaml &middot; model_origin</div>
+  <h2>Only US models, unless a person says otherwise</h2>
+  <p class="lead" style="max-width:86ch">On by default. While it is on, the router refuses to select, run or
+    download a model whose vendor country in the catalog is not on the allowed list &mdash; for every bot.</p>
+  <div class="grid g2" style="margin-top:4px">
+    <div>
+      <pre><span class="c"># router/policy.yaml</span>
+model_origin:
+  restrict: true     <span class="c"># the shipped default</span>
+  allow: [US]
+  lock: false        <span class="c"># true: the dashboard cannot switch it off</span></pre>
+      <table class="dense" style="margin-top:10px">
+        <tr><th>Enforced where</th><th>What happens</th></tr>
+        <tr><td>Selecting a model</td><td>Refused, with the reason</td></tr>
+        <tr><td>Start-up</td><td>A saved choice that is no longer allowed is not used</td></tr>
+        <tr><td>Just before a request</td><td>The worker refuses to send it</td></tr>
+        <tr><td>Download</td><td>Refused before any confirmation is offered</td></tr>
+      </table>
+    </div>
+    <div>
+      <div class="card warn"><span class="tag lim">the limit</span><h3>It checks a label</h3>
+        <p><code>origin</code> is the country of the vendor that released the model, as recorded in the
+        catalog &mdash; or as you declared it for a model you added. Nothing verifies where a file of weights
+        came from.</p></div>
+      <div class="card bad" style="margin-top:9px"><span class="tag rem">weakened</span><h3>Switching it off</h3>
+        <p>Takes a confirmation the router issues for that exact change, is written to the audit log, and is
+        printed at every start as <strong>WEAKENED</strong> while it stays off. A policy file that does not
+        mention the rule still restricts to US.</p></div>
+      <div class="card" style="margin-top:9px"><h3>Upgrading from v0.3</h3>
+        <p>The old clerk model, <code>qwen3:0.6b</code> (Alibaba), is stopped until a US clerk model is
+        installed. <code>ai-paladin setup</code> offers one.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 15: several models -->
 <section class="slide">
   <div class="kicker">On-prem model &middot; Ollama &middot; several models at once</div>
   <h2>One Ollama service, several models</h2>
   <p class="lead" style="max-width:80ch">Ollama is the service; a model is the file it loads into memory to
     answer. One service can keep several models loaded at once, as long as they fit. The demo already does:
-    while the on-prem model answers, <code>all-minilm</code> runs the sentry check and
-    <code>qwen3:0.6b</code> runs the clerk.</p>
+    while the on-prem model answers, the sentry's embedding model and the clerk's small model are
+    loaded too.</p>
   <div class="grid g2" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr);margin-top:6px">
     <div>
       <div class="grid g2">
@@ -431,7 +587,7 @@ protected      23 terms in 4 groups, 4 paths
         <tr><td><code>OLLAMA_NUM_PARALLEL</code></td><td>How many requests each model handles at the same time.</td></tr>
         <tr><td><code>OLLAMA_MAX_QUEUE</code></td><td>How many requests can wait before new ones are rejected.</td></tr>
       </table>
-      <pre style="margin-top:10px"><span class="c"># change one: add the lines, save, restart</span>
+      <pre style="margin-top:10px"><span class="c"># system service (needs sudo): add the lines, save, restart</span>
 <span class="k">$ sudo systemctl edit ollama</span>
 [Service]
 Environment="OLLAMA_MAX_LOADED_MODELS=4"
@@ -444,9 +600,9 @@ Environment="OLLAMA_MAX_LOADED_MODELS=4"
       <table class="dense">
         <tr><th>Model</th><th>Download</th><th>Role</th></tr>
         <tr><td>all-minilm</td><td>0.05 GB</td><td>sentry</td></tr>
-        <tr><td>qwen3:0.6b</td><td>0.5 GB</td><td>clerk</td></tr>
+        <tr><td>granite4:350m</td><td>0.7 GB</td><td>clerk</td></tr>
         <tr><td>gpt-oss:20b</td><td>13.8 GB</td><td>default on-prem model</td></tr>
-        <tr><td>devstral-small-2</td><td>15.2 GB</td><td>fallback</td></tr>
+        <tr><td>devstral-small-2</td><td>15.2 GB</td><td>picker option (not US)</td></tr>
         <tr><td>gemma4:26b</td><td>18.7 GB</td><td>picker option</td></tr>
         <tr><td>gpt-oss:120b</td><td>65.4 GB</td><td>picker option</td></tr>
       </table>
@@ -462,7 +618,50 @@ Environment="OLLAMA_MAX_LOADED_MODELS=4"
   </div>
 </section>
 
-<!-- 12: accounts -->
+<!-- 16: gpu and kv -->
+<section class="slide">
+  <div class="kicker">Hardware switches &middot; Settings &middot; Metrics</div>
+  <h2>The GPU switch, and K/V cache compression</h2>
+  <div class="grid g2">
+    <div>
+      <div class="card"><h3>Use the GPU</h3>
+        <p>One switch for every bot; off forces CPU. On, the fit plans on the largest discrete card's VRAM, and
+        the model the catalog ranks best for coding that fits this machine is marked
+        <strong>best for coding here</strong>.</p></div>
+      <table class="dense" style="margin-top:9px">
+        <tr><th>Tier</th><th>Meaning</th></tr>
+        <tr><td>GPU, room to spare / fills it</td><td>Fits in VRAM</td></tr>
+        <tr><td>Split</td><td>Part VRAM, and at most half the RAM for the rest</td></tr>
+        <tr><td>CPU, room to spare</td><td>CPU only, half the RAM or less</td></tr>
+        <tr><td>Heavy</td><td>Takes more than half the RAM</td></tr>
+        <tr><td>Will not fit</td><td>Shown disabled, with the reason</td></tr>
+      </table>
+      <p class="note" style="margin-top:6px">Speeds are <strong>estimates</strong> and say so. The NPU is
+        reported and never counted: Ollama cannot use it.</p>
+    </div>
+    <div>
+      <div class="card"><h3>K/V cache compression</h3>
+        <p>Shrinks the memory each loaded model uses for its context: <code>q8_0</code> to about half,
+        <code>q4_0</code> to about a quarter. It is a setting of the Ollama process &mdash; every model, and
+        only after Ollama restarts. Started by AI-Paladin: applied for you. A system service: the command is
+        shown for an administrator.</p></div>
+      <table class="dense" style="margin-top:9px">
+        <tr><th>Figure in Metrics</th><th>Where it comes from</th></tr>
+        <tr><td>Measured</td><td>Ollama's own memory figure, once this model has been seen under both
+          <code>f16</code> and the compressed type</td></tr>
+        <tr><td>Calculated</td><td>The model's dimensions &times; context &times; bytes per value</td></tr>
+        <tr><td>TurboQuant estimate</td><td>What a 3-bit cache would save. <strong>Not running.</strong></td></tr>
+      </table>
+      <div class="card warn" style="margin-top:9px"><span class="tag lim">not available</span>
+        <h3>TurboQuant itself</h3>
+        <p>No Ollama or mainline llama.cpp build includes it. Its rotation step was merged into llama.cpp and is
+        what <code>q8_0</code> / <code>q4_0</code> use. The TurboQuant row is arithmetic, labelled an
+        estimate.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 17: accounts -->
 <section class="slide">
   <div class="kicker">Web sign-in accounts &middot; web_accounts.yaml</div>
   <h2>Secrets the model can use but never see</h2>
@@ -487,7 +686,7 @@ Environment="OLLAMA_MAX_LOADED_MODELS=4"
   </div>
 </section>
 
-<!-- 13: logs -->
+<!-- 18: logs -->
 <section class="slide">
   <div class="kicker">Audit logs</div>
   <h2>What is recorded, and where</h2>
@@ -510,14 +709,17 @@ Environment="OLLAMA_MAX_LOADED_MODELS=4"
   </div>
 </section>
 
-<!-- 14: running -->
+<!-- 19: running -->
 <section class="slide">
   <div class="kicker">Running it</div>
   <h2>Commands</h2>
   <div class="grid g2">
     <table>
       <tr><th>Command</th><th>Does</th></tr>
-      <tr><td><code>pip install -e .</code></td><td>From the repo root: installs the <code>ai-paladin</code> command</td></tr>
+      <tr><td><code>pip install ai-paladin</code></td><td>Installs the <code>ai-paladin</code> command (<code>pip install -e .</code> from a checkout)</td></tr>
+      <tr><td><code>ai-paladin setup</code></td><td>Hardware check, model recommendations, Ollama and models after a yes</td></tr>
+      <tr><td><code>ai-paladin doctor</code></td><td>The hardware and Ollama report only</td></tr>
+      <tr><td><code>ai-paladin models</code></td><td>List the catalog and what is installed; <code>models add</code> adds yours</td></tr>
       <tr><td><code>ai-paladin</code></td><td>Start with your settings and logs</td></tr>
       <tr><td><code>ai-paladin --demo</code></td><td>Start with the repo's <code>config/</code> and <code>logs/</code></td></tr>
       <tr><td><code>ai-paladin --where</code></td><td>Show every file in force, then exit</td></tr>
@@ -543,7 +745,7 @@ Environment="OLLAMA_MAX_LOADED_MODELS=4"
   </table>
 </section>
 
-<!-- 15: hook -->
+<!-- 20: hook -->
 <section class="slide">
   <div class="kicker">Coding agents &middot; security/policies &middot; security/monitors</div>
   <h2>The Claude Code hook</h2>
@@ -553,7 +755,7 @@ Environment="OLLAMA_MAX_LOADED_MODELS=4"
   <div class="grid g2">
     <table class="dense">
       <tr><th>Rule</th><th>File</th><th>Refuses</th></tr>
-      <tr><td>Blocked commands</td><td><code>commands.yaml</code></td><td><code>rm -rf /</code>, <code>curl … | bash</code>, <code>nc -l</code>, <code>history -c</code>, encryption tools</td></tr>
+      <tr><td>Blocked commands</td><td><code>commands.yaml</code></td><td><code>rm -rf /</code>, <code>curl … | bash</code>, <code>nc -l</code>, <code>history -c</code>, encryption tools; the downloads <code>ai-paladin setup</code> and <code>ollama pull</code></td></tr>
       <tr><td>Write scope</td><td><code>commands.yaml</code></td><td>File-tool writes outside the project or into <code>/etc</code>, <code>~/.ssh</code>, backups, <code>.git/objects</code>. Shell and script writes: the deny list only, unless <code>shell_writes_enforce_allow: true</code> in <code>hook.yaml</code> (opt-in)</td></tr>
       <tr><td>Packages</td><td><code>packages.yaml</code></td><td>Installs not on the allowlist, unpinned, or from URLs / files</td></tr>
       <tr><td>Credentials</td><td><code>behavioral_rules.yaml</code></td><td>Reading or naming <code>.ssh</code>, <code>.aws</code>, <code>.env</code> &mdash; also in scripts the agent runs; <code>scripts_may_read_env_files: true</code> in <code>hook.yaml</code> lets script files name <code>.env</code> (opt-in)</td></tr>
@@ -579,7 +781,7 @@ Environment="OLLAMA_MAX_LOADED_MODELS=4"
   </div>
 </section>
 
-<!-- 16: hook on/off -->
+<!-- 21: hook on/off -->
 <section class="slide tight">
   <div class="kicker">Coding agents &middot; turning the hook on and off</div>
   <h2>A person turns it on. A person turns it off.</h2>
@@ -645,9 +847,48 @@ Environment="OLLAMA_MAX_LOADED_MODELS=4"
         settings file cannot be read.</p></div>
 </section>
 
-<!-- 17: limits -->
+<!-- 22: vscode -->
 <section class="slide">
-  <div class="kicker">Honest limits &middot; v0.3.0</div>
+  <div class="kicker">VS Code &middot; the AI-Paladin extension</div>
+  <h2>Chat in the side bar; edits only when you accept</h2>
+  <div class="grid g2" style="grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr)">
+    <div>
+      <table class="dense">
+        <tr><th>Where</th><th>What</th></tr>
+        <tr><td>Side bar (shield icon)</td><td>The chat, with Settings and Metrics folded away</td></tr>
+        <tr><td>Editor</td><td>A diff for each change the on-prem model proposes: Accept or Reject</td></tr>
+        <tr><td>Status bar</td><td>The router's posture. No command changes it.</td></tr>
+      </table>
+      <h3 style="margin-top:10px">How an edit reaches a file</h3>
+      <table class="dense">
+        <tr><td>1 &middot; Router</td><td>Checks where the edit would land: inside your project folder, not a
+          credential file, not a file that decides what AI-Paladin enforces, and the text to replace occurs
+          exactly once. A failed proposal is reported and never shown as a diff.</td></tr>
+        <tr><td>2 &middot; VS Code</td><td>Shows the diff and asks.</td></tr>
+        <tr><td>3 &middot; Accept</td><td>The extension checks again &mdash; same folder, same content as when
+          proposed, no unsaved changes &mdash; then applies and saves.</td></tr>
+        <tr><td>4 &middot; Audit</td><td>The outcome is written to the router's log.</td></tr>
+      </table>
+    </div>
+    <div>
+      <div class="card ok"><span class="tag add">the rule</span><h3>The router never writes to your project</h3>
+        <p>It only proposes. Rejecting, closing the prompt, an untrusted workspace or any failed check leaves
+        the file untouched.</p></div>
+      <div class="card" style="margin-top:9px"><h3>Your project folder</h3>
+        <p>The extension tells the router which folder is open. Its files are read through the same gates as
+        everything else. Your home folder itself, system folders and folders holding credentials are
+        refused.</p></div>
+      <div class="card warn" style="margin-top:9px"><span class="tag lim">limits</span><h3>What it is not</h3>
+        <p>The review does not judge whether a change is correct. The on-prem model does not run commands or
+        tests. The router and VS Code must be on the same machine. The extension is part of VS Code, which is
+        outside the egress guard.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 23: limits -->
+<section class="slide">
+  <div class="kicker">Honest limits &middot; v0.4.0</div>
   <h2>What these settings do not do</h2>
   <div class="grid g2">
     <div class="card bad"><h3>The guard is process-level</h3><p>The egress guard covers every connection the
@@ -655,6 +896,9 @@ Environment="OLLAMA_MAX_LOADED_MODELS=4"
       machine. It is not a host firewall and not an air gap.</p></div>
     <div class="card bad"><h3>Single user, no sign-in</h3><p>The router listens on 127.0.0.1 only and has no
       authentication. It is built for one person on one machine, not as a shared service.</p></div>
+    <div class="card warn"><h3>Not measured yet</h3><p>The US clerk models' triage accuracy and speed have not
+      been measured on reference hardware. Ollama downloads are outside the egress guard: the posture is
+      checked in code before one starts.</p></div>
     <div class="card warn"><h3>The hook is a tripwire</h3><p>It reads tool calls, not what a command does
       once it runs; variables and scripts can hide a command. Bash file writes are not scoped; package
       checksums, the approval queue and extension-rewrite detection are not enforced yet. Use a sandbox too.</p></div>
@@ -663,8 +907,9 @@ Environment="OLLAMA_MAX_LOADED_MODELS=4"
     <div class="card warn"><h3>No machine-wide lock yet</h3><p>A user can change their own settings, including
       removing protection &mdash; visibly. An administrator layer that a user cannot weaken
       (<code>/etc/ai-paladin/</code>) is planned, not built.</p></div>
-    <div class="card"><h3>Editable install only</h3><p><code>ai-paladin</code> runs from a source checkout today.
-      PyPI, VS Code Marketplace and Ubuntu packages are planned; see <code>DISTRIBUTION/</code>.</p></div>
+    <div class="card warn"><h3>Model rules check labels; RAM is a budget</h3><p>The US-only rule checks the
+      origin recorded in the catalog, not where weights came from. The RAM budget is enforced by the router,
+      not by the operating system. TurboQuant is not running; its figure is an estimate.</p></div>
   </div>
 </section>
 

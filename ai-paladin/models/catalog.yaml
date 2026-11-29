@@ -57,9 +57,11 @@ labels:
     text: research / planning
     color: "#a855f7"
 
-# Used when nothing is selected yet, or the selection is not installed.
+# The on-prem bot's model when nothing is selected. If it cannot be used
+# (not downloaded, or refused by a rule), the first entry below that is
+# listed for the engineer, downloaded and allowed is used instead - never a
+# model a rule refuses (ai_paladin/nodes/bots.py).
 default: gpt-oss:20b
-fallback: devstral-small-2:latest
 
 models:
 
@@ -163,7 +165,8 @@ models:
     huggingface: hf.co/unsloth/Devstral-Small-2-24B-Instruct-2512-GGUF:Q4_K_M
     notes: >
       The original engineer. Dense, so every one of its 24B weights is read
-      per token: measured 4.94 tok/s on this CPU (bench/). Kept as the fallback.
+      per token: measured 4.94 tok/s on this CPU (bench/). A French vendor, so
+      it cannot be selected while the US-only rule is on.
 
   - id: granite4:tiny-h
     name: Granite 4 Tiny (7B)

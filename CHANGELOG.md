@@ -8,6 +8,75 @@ Document-set changes (pitch deck, configuration manual) are in
 `CHANGES.md` under each set in
 `ai-paladin/HUMAN_C_SUITE_DOCUMENTATION/`.
 
+## 0.4.0 - 2026-11-29
+
+From `pip install` to a working router, a VS Code side bar, and control
+over which model each bot runs and on what resources. Built on
+`feature/v0.4.0`; not yet released.
+
+**Changes a v0.3 user will notice**
+
+- **Only US models, by default.** `model_origin` in `router/policy.yaml`
+  restricts every bot to models whose catalog origin is US. The router
+  enforces it when a model is selected, at boot, in the worker just
+  before a request, and for downloads. It checks the recorded origin,
+  not where weights came from. On an upgraded machine the old clerk
+  model (`qwen3:0.6b`, Alibaba) is stopped until a US clerk model is
+  installed; the keyword gate runs without it. Switching the rule off
+  takes a confirmation, is audited, and is reported at boot as WEAKENED.
+- **"The server never downloads a model" is now "never unasked".** A
+  greyed-out model has a Download button; the download starts only
+  after a confirmation the router issues for that one model, and never
+  while the sovereign posture is armed.
+- The catalog's `fallback` model is gone. A bot with no model that
+  passes the rules is stopped; it never falls back to a refused model.
+- Dashboard layout: Settings drops down from the top, Metrics is the
+  right-hand bar; both fold away.
+
+**New**
+
+- `ai-paladin setup`: hardware report, a recommended model per bot, and
+  - each after its own yes/no - a no-sudo install of Ollama for the
+  user (checksum verified) and the model downloads. `ai-paladin
+  doctor`, `ai-paladin models`, `ai-paladin models add`.
+- When nothing answers as Ollama and there is no system service,
+  `ai-paladin` starts Ollama itself as the user and stops it on exit. A
+  system service is never started or reconfigured.
+- Hardware probe and model fit: tiers, estimated speed (labelled),
+  "best for coding here".
+- Per-bot settings for sentry, clerk and the on-prem bot: model, cores,
+  GPU share, context, and a RAM budget the router enforces. Bots can
+  share one model. A GPU on/off switch.
+- Custom models in `custom_models.yaml`.
+- K/V cache compression (`q8_0` / `q4_0`) with its saving shown as
+  measured, calculated, or - for TurboQuant, which is not running - an
+  estimate.
+- VS Code extension: side-bar chat, the open folder registered as a
+  corpus, and reviewed edits applied only on Accept. The router never
+  writes a project file.
+- Metrics lists the audit files with full paths.
+- `GET /api/hardware`, `GET`/`POST /api/bots`, `POST /api/models/pull`,
+  `/api/models/custom`, `/api/workspace`, `/api/edits/result`.
+
+**Security**
+
+- Corpus file reads resolve symlinks before the path check.
+- The Claude Code hook refuses an agent's `ai-paladin setup` and
+  `ollama pull`.
+- The console's messages to and from the editor are bound to an
+  editor-webview origin.
+
+**Not done, stated**
+
+- The US clerk and sentry replacement models have not been measured on
+  this hardware.
+- The extension's side bar and diff have been tested against a stand-in
+  editor, not in a real VS Code window.
+- `ai-paladin setup` has been tested with stand-ins for the network and
+  Ollama, not against the real release archive.
+- No service-wide hard memory cap, and no real TurboQuant backend; both
+  are noted in `ai-paladin/docs/ROADMAP.md` section 8.
+
 ## 0.3.0 - 2026-11-28
 
 The distribution release. First version intended to ship as a pip

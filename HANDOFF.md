@@ -5,7 +5,7 @@ The current work queue for ℂacheℝefresh's AI-Paladin, so any tool
 Shared conventions are in [AGENTS.md](AGENTS.md). Update this file
 when the queue changes.
 
-Last updated: 2026-11-28, America/New_York.
+Last updated: 2026-11-29, America/New_York.
 
 Agents do not merge pull requests and do not publish packages. Rob
 reviews and merges, and only Rob uploads to TestPyPI, PyPI, a PPA or
@@ -55,7 +55,17 @@ the VS Code Marketplace.
 - Branch names for new work: `feature/...` or `bugfix/...` only,
   cut from `development`. Rob always merges, using the ruleset
   bypass checkbox when required.
-- Version: `0.3.0` (root `VERSION` file).
+- Version: `0.4.0` (root `VERSION` file) on `feature/v0.4.0`;
+  `development` and `sanctuary` are still at `0.3.0` until that branch
+  is merged.
+- v0.4.0 work: branch `feature/v0.4.0`, cut from `development`,
+  committed locally by Claude Code on 2026-11-29 (nine steps: hardware
+  probe and fit; per-bot models and sliders; the US-only model rule;
+  confirmed downloads and custom models; `ai-paladin setup` and Ollama
+  without sudo; K/V cache compression; the dashboard layout; the VS
+  Code side bar and reviewed edits; docs, manual and version). Rob
+  pushes it and opens the PR into `development`. What is in it is in
+  `CHANGELOG.md`. What is still open is under "(e2)" below.
 - TestPyPI: `ai-paladin` 0.3.0 is at
   https://test.pypi.org/project/ai-paladin/ . Production PyPI has
   not been published yet.
@@ -167,14 +177,51 @@ it. The earlier working name `DEVELOPMENT` (all caps) is not used.
 
 ### (e) VS Code extension
 
-**This is the next step.** One platform at a time: the pip package
-is on TestPyPI, then the VS Code extension on its own `feature/`
-branch off `development`, then the Ubuntu PPA. Remaining
-Marketplace work is listed in `DISTRIBUTION/CHECKLIST.md` section 2
-(icon, licence copy, local `.vsix` install, Rob's publisher
-registration and publish). The extension version in
-`vscode/ai-paladin/package.json` must keep matching the root
-`VERSION` file (today 0.3.0).
+**Built on `feature/v0.4.0` (2026-11-29), not yet tried in a real VS
+Code window.** The extension has the side-bar chat, workspace folder
+registration and reviewed edits, plus the icon, licence copy and
+repository links. Remaining Marketplace work is in
+`DISTRIBUTION/CHECKLIST.md` section 2 (a local `.vsix` build and
+install, Rob's publisher registration and publish). The extension
+version in `vscode/ai-paladin/package.json` must keep matching the
+root `VERSION` file (0.4.0 on the branch).
+
+### (e2) Open items on `feature/v0.4.0`, before it is released
+
+These need a running Ollama, a network download or a VS Code window,
+which the session that wrote the code did not use. Each is a check,
+not new code, unless it fails.
+
+1. **Measure the US clerk models.** The clerk's default moved from
+   `qwen3:0.6b` to the first installed US clerk model in
+   `models/catalog.yaml` (`granite4:350m`, then `granite4:micro`,
+   `phi4-mini`). Their triage accuracy and speed on this hardware are
+   not measured. Pull the candidates (a person does this: `ollama
+   pull granite4:350m`, or the dashboard's Download button), run the
+   triage prompts, record the results in `bench/`, and reorder the
+   catalog's clerk entries if the numbers say so. The same for
+   `granite-embedding:30m` and a `sentry_threshold`, if a US-vendor
+   sentry is wanted beyond `all-minilm`.
+2. **Check three Ollama behaviours the code assumes**, against the
+   installed version: (a) two bots on one model with the same
+   load-time options do not make it reload; (b) `/api/ps` reports
+   `context_length` (the K/V figures fall back to an assumed context
+   if not, and say so); (c) `OLLAMA_KV_CACHE_TYPE=q8_0` with
+   `OLLAMA_FLASH_ATTENTION=1` lowers the memory `/api/ps` reports.
+3. **Run `ai-paladin setup` for real** on a machine without Ollama
+   (the release gate machine is the place): the archive URL, the
+   `sha256sum.txt` format and unpacking with `tar --zstd` are from
+   Ollama's documentation and release page, and were tested only with
+   stand-ins.
+4. **Try the extension in VS Code**: `npx @vscode/vsce package` in
+   `vscode/ai-paladin/`, install the `.vsix`, open a scratch folder,
+   start `ai-paladin`, ask for a change, accept one edit and reject
+   another. Confirm the side bar loads the console (VS Code's webview
+   content policy is the risk) and that the workspace is registered.
+5. **Rob reviews two gate changes**: the new `model_origin` section
+   and notification topics in `router/policy.yaml`, and the two block
+   patterns added to `security/policies/commands.yaml`
+   (`ai-paladin setup`, `ollama pull`).
 
 ### (f) Ubuntu PPA
 
@@ -254,8 +301,11 @@ cd ai-paladin
 /tmp/ai-paladin-tests/bin/python -m unittest discover -s tests -v
 ```
 
-As of 2026-11-28, on `feature/development-branch-docs`, that
-suite is **184 passed, 2 skipped** (186 tests run). The skips are:
+As of 2026-11-29, on `feature/v0.4.0`, that suite is **299 passed,
+2 skipped** (301 tests run). One of them,
+`tests/test_vscode_extension.py`, also runs the extension's
+JavaScript edit tests when `node` is installed, and skips that part
+when it is not. The skips are:
 
 - `test_debian_changelog_matches_when_present`, because there is no
   Ubuntu changelog in the tree yet.

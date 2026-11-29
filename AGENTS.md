@@ -31,6 +31,8 @@ They follow the same rules:
   and frozen versions" below.
 - The project version comes from the root `VERSION` file. pip, the
   VS Code extension and Ubuntu must match it. See "Versioning" below.
+- Models, downloads, resource controls and edits have their own rules
+  since v0.4.0. See "Models, downloads, resources and edits" below.
 - The current work queue, so any tool can pick up where the last one
   stopped, is in **`HANDOFF.md`** at the repository root (committed).
   Update that file when the queue changes. Session scratch still goes
@@ -122,6 +124,58 @@ comments, docs, the demo runbook or the pitch deck - is a defect. When
 describing what is enforced, state the scope and the limit in the same
 sentence.
 
+## Models, downloads, resources and edits
+
+Rules that came in with v0.4.0. They follow from the two sections above:
+gates are enforced in code, and nothing is claimed that is not enforced.
+
+**The model-origin rule is a gate.** `model_origin` in
+`router/policy.yaml` (default: US only) is enforced by
+`ai_paladin/router/origin.py` at four points: selection, boot, the worker
+just before a request, and downloads. Keep all four when you change model
+code, and never add a path that reaches a model without it. A bot with no
+model that passes the rules is stopped; do not add a fallback to a refused
+model. Do not change the default, the allowed list or a catalog entry's
+`origin` to make a test or a demo work. When describing the rule, say in
+the same sentence that it checks the catalog's recorded origin, not where
+weights came from.
+
+**Nothing is downloaded unasked.** `pip install` fetches only the package.
+Ollama and models are fetched only by `ai-paladin setup` (one yes/no each)
+or the dashboard's Download button (a server-issued confirmation for that
+one model), and never while the sovereign posture is armed. Do not add a
+download at start-up, on a timer, in a test, or "because the model is
+missing". Agents do not run `ai-paladin setup` or `ollama pull`; the hook
+refuses both. Tests stand in for the network and for Ollama.
+
+**No sudo.** Everything a user needs must work from `pip install` as an
+ordinary user. AI-Paladin never runs sudo and never starts, stops or
+reconfigures a system service. Where something can only be done with sudo,
+print the command for an administrator and say that it needs one. A feature
+that would require sudo goes in `docs/ROADMAP.md` as a note, not in the
+code.
+
+**Say what a control really does.** Cores and GPU share are exact settings.
+The RAM figure is a budget the router enforces, not an operating-system
+limit: call it a budget everywhere. A chosen K/V cache type is not "in
+force" until the running Ollama was started with it; show what is in force.
+
+**Three kinds of number, never mixed.** *Measured* (read from this machine),
+*calculated* (arithmetic from known dimensions) and *estimate* (an
+assumption is involved) are labelled as such wherever a number is shown or
+written. TurboQuant is not in Ollama or mainline llama.cpp: any TurboQuant
+figure is an estimate of something that is not running, and says so. Speeds
+from the bandwidth rule are estimates. A hardware value that was not read
+from the machine is marked "assumed".
+
+**The router never writes a project file.** `ai_paladin/nodes/edits.py`
+proposes; the VS Code extension applies an edit only when a person accepts
+its diff, after re-checking the path and the file's hash. Keep
+`edits.py` free of any file write (a test enforces it). Do not add an
+auto-accept, a "trust this session" switch, or a way for the model to run
+commands. The extension has no command that changes the posture; keep it
+that way.
+
 ## Brand name: ℂacheℝefresh, with an ASCII fallback
 
 Write the publisher's name as **ℂacheℝefresh** (U+2102 DOUBLE-STRUCK CAPITAL C,
@@ -147,7 +201,7 @@ people who type it in ASCII still find us.
 ## Versioning
 
 The file `VERSION` at the repository root is the single source for the
-project version (currently 0.3.0; distribution ships as v0.3). pip, the
+project version (currently 0.4.0). pip, the
 VS Code extension and the Ubuntu package must all use that same number.
 
 - `pyproject.toml` reads `VERSION` (`[tool.setuptools.dynamic] version = {file = "VERSION"}`).
@@ -176,8 +230,8 @@ with two subfolders, `PITCH_DECK/` and `USER_CONFIG/`. Each has:
 
 - `latest/` — the newest version itself, not a copy. A `latest/VERSION`
   marker states which version it is (the pitch deck's latest is v0.2
-  until a v0.3 deck is written; the configuration manual's latest is
-  v0.3.0).
+  until a newer deck is written; the configuration manual's latest is
+  v0.4.0).
 - Frozen prior-version folders (`v0.1/`, `v0.2/`, …) — never edited.
 - `CHANGES.md` — what changed as versions increment.
 

@@ -35,10 +35,11 @@ Nothing here is ever published or pushed by an agent. Every upload and every
 ## 2. VS Code Marketplace
 
 - [x] `package.json`: name `ai-paladin`, publisher `cacherefresh`, display name "ℂacheℝefresh's AI-Paladin", licence `Apache-2.0` (2026-11-22)
-- [ ] Add `repository`, `homepage` and `bugs` links to `package.json`
-- [ ] Add an icon (128×128 PNG) and point `package.json` at it
-- [ ] Put a copy of `LICENSE` inside `vscode/ai-paladin/` - the packaging tool looks for it there
-- [ ] Build locally with `npx @vscode/vsce package` and install the `.vsix` by hand to test it
+- [x] Add `repository`, `homepage` and `bugs` links to `package.json` (2026-11-29)
+- [x] Add an icon (128×128 PNG, from `assets/logo/`) and point `package.json` at it (2026-11-29)
+- [x] Put a copy of `LICENSE` (and `NOTICE`) inside `vscode/ai-paladin/` - the packaging tool looks for it there. `tests/test_vscode_extension.py` fails if the copy drifts from the root `LICENSE` (2026-11-29)
+- [x] v0.4.0: side-bar chat, workspace folder registration, reviewed edits applied only on Accept; edit handling tested under node (`vscode/ai-paladin/test/extension.test.js`) (2026-11-29)
+- [ ] **(Rob)** Build locally with `npx @vscode/vsce package` (it fetches the packaging tool from npm) and install the `.vsix` by hand. The side bar, the diff and Accept / Reject have only been tested against a stand-in editor, not in a real VS Code window: open a scratch folder, ask for a change, accept one edit and reject another
 - [ ] **(Rob)** Create a Microsoft account / Azure DevOps organisation if you do not have one
 - [ ] **(Rob)** Register publisher ID `cacherefresh` at https://marketplace.visualstudio.com/manage - put **ℂacheℝefresh** in the display-name field
 - [ ] **(Rob)** Create a Personal Access Token scoped to Marketplace → Manage only, with a short expiry
@@ -56,6 +57,7 @@ Nothing here is ever published or pushed by an agent. Every upload and every
 - [x] **(Rob)** Register the pending Trusted Publisher on TestPyPI: project `ai-paladin`, owner `cacherefresh`, repository `AI-Paladin`, workflow `release.yml`, environment `testpypi` (2026-11-28)
 - [x] **(Rob)** Dry run: dispatch the Release workflow from the Actions tab (Release > Run workflow) with target `testpypi` from a branch the workflow allows (`development` or `sanctuary`), then install as in `docs/RELEASING.md`. First dry run: 2026-11-28, [run 46163165656](https://github.com/cacherefresh/AI-Paladin/actions/runs/46163165656), `ai-paladin` 0.3.0 on TestPyPI, clean install verified. TestPyPI rejects a second upload of the same version; redo with `prerelease=rc1`.
 - [ ] **(Rob)** Release gate: before merging `development` into `sanctuary`, publish the current development build to TestPyPI and smoke-test the install on a separate, clean Ubuntu machine with Python (not the development machine). Create a venv, then `pip install -i https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/ ai-paladin==<VERSION>`, then `ai-paladin --version`, `ai-paladin --help`, `ai-paladin-hook --status` (plus any further checks). Only after it passes, promote with a merge commit, then tag. Merging to sanctuary does not publish; only the `v*` tag does. If the test fails, fix on a `bugfix/` branch into `development` and redo TestPyPI with `prerelease=rc1`. See `docs/RELEASING.md`.
+- [ ] **(Rob)** v0.4.0, same gate, plus the checks that are new in it. On the clean Ubuntu machine, **with no Ollama installed**: `ai-paladin doctor` (hardware report; Ollama "NOT INSTALLED"), `ai-paladin setup --dry-run` (downloads nothing), then `ai-paladin setup` and say yes - it must install Ollama under `~/.local/share/ai-paladin/ollama` **without asking for sudo**, verify the checksum, and offer the models. Then `ai-paladin`: it should start that Ollama itself, and the dashboard's Settings should show the bots, the US-only switch on, and the Download buttons. This path has only been tested with stand-ins for the network and for Ollama, never against the real release archive
 - [ ] **(Rob)** Create a PyPI account with two-factor authentication
 - [ ] **(Rob)** Create the PyPI organisation `cacherefresh`
 - [ ] **(Rob)** Register the pending Trusted Publisher on PyPI with the same fields, except environment `pypi`
@@ -86,7 +88,7 @@ systemctl --user enable --now ai-paladin    # start now and at every login
 - [x] Channel: a PPA on Launchpad, `ppa:cacherefresh/ai-paladin` (2026-11-22)
 - [x] Runs as: a per-user systemd service, installed but **not** switched on until the user enables it (2026-11-22)
 - [x] Ubuntu 24.04 LTS (noble) only, Python 3.12 (2026-11-22)
-- [x] Ollama: documented, never installed or downloaded by the package (2026-11-22)
+- [x] Ollama: documented, never installed or downloaded by the package (2026-11-22). Still true of installing the package itself. Since v0.4.0 the separate `ai-paladin setup` command installs Ollama for the user, without sudo, after a yes/no (2026-11-29); a Debian package must not call it from a maintainer script
 
 ### Launchpad setup (Rob)
 
