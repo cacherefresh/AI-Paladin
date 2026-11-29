@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/logo/cacherefresh-logo-512.png" width="160" alt="Cache Refresh"></p>
+<p align="center"><img src="assets/logo/ai-paladin-256-teal.gif" width="200" alt="AI-Paladin - Cache Refresh security"></p>
 
 # AI-Paladin - An AI-Org-Router
 

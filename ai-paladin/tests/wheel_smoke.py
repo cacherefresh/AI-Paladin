@@ -106,6 +106,10 @@ def main() -> int:
     leaked_assets = [n for n in names
                      if n == "assets" or n.startswith("assets/")]
     assert not leaked_assets, "repo-only assets/ must not ship in the wheel: %s" % leaked_assets
+    # The logo files by name, wherever they might be copied to.
+    logos = set(os.listdir(os.path.join(REPO, "assets", "logo")))
+    leaked_logos = [n for n in names if n.rsplit("/", 1)[-1] in logos]
+    assert not leaked_logos, "logo files must not ship in the wheel: %s" % leaked_logos
 
     step("3. installing into a clean venv")
     venv = os.path.join(tmp, "venv")

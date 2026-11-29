@@ -1,7 +1,7 @@
 """
 AGENTS.md, CLAUDE.md and HANDOFF.md live at the repo root so tools can
 read them, and must not be shipped in the pip package. The same is true
-of assets/ (brand logo and favicons).
+of assets/ (the ℂacheℝefresh and AI-Paladin logos and favicons).
 
 Run from ai-paladin/:  python3 -m unittest tests.test_repo_only_docs -v
 """
@@ -22,6 +22,11 @@ LOGO_FILES = (
     "assets/logo/cacherefresh-logo-512.png",
     "assets/logo/favicon-32.png",
     "assets/logo/favicon.ico",
+    "assets/logo/ai-paladin-128-teal.gif",
+    "assets/logo/ai-paladin-256-teal.gif",
+    "assets/logo/ai-paladin-512-teal.gif",
+    "assets/logo/ai-paladin-favicon-32.png",
+    "assets/logo/ai-paladin-favicon.ico",
 )
 
 
