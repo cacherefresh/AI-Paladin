@@ -42,6 +42,7 @@ from ai_paladin.bigai import simulated as bigai
 from ai_paladin.bus import metrics
 from ai_paladin.bus import notifications as bus
 from ai_paladin.nodes import bots
+from ai_paladin.nodes import ollama_service
 from ai_paladin.nodes import ollama_worker
 from ai_paladin.nodes import web_tools
 from ai_paladin.router import dispatch
@@ -488,9 +489,15 @@ def set_bots(data: dict, actor: str) -> dict:
 
     if "kv_cache" in data:
         bots.set_kv_cache(data["kv_cache"])
-        bus.notify("onprem.changed", "K/V cache type: %s" % data["kv_cache"],
-                   "Saved by %s. It takes effect when Ollama is started with "
-                   "this setting." % actor, severity="info", actor=actor)
+        how = ollama_service.how_to_apply(data["kv_cache"],
+                                          bots.hardware()["ollama"])
+        bus.notify("onprem.changed", "K/V cache type chosen: %s" % data["kv_cache"],
+                   "Saved by %s. %s" % (actor, how["text"]),
+                   severity="info", actor=actor)
+        if how["automatic"]:
+            # Only the Ollama AI-Paladin started itself is ever restarted.
+            threading.Thread(target=ollama_service.restart,
+                             args=(data["kv_cache"],), daemon=True).start()
 
     if data.get("bot"):
         bot = data["bot"]
@@ -1045,7 +1052,31 @@ def config_state() -> dict:
             "notes": kw["notes"], "web_accounts_exposed": bool(exposed)}
 
 
+def ensure_ollama() -> str:
+    """
+    Make sure something is answering as Ollama, without sudo. Returns a line
+    for the boot banner. Never installs anything: that is `ai-paladin setup`,
+    which asks first.
+    """
+    if ollama_service.answering():
+        return ""
+    oll = bots.hardware()["ollama"]
+    binary = ollama_service.startable(oll)
+    if binary:
+        ok = ollama_service.start(binary, bots.settings()["kv_cache"])
+        bots.forget("installed", "hw")
+        return ("started %s serve for this session (stopped again on exit)"
+                % binary if ok else
+                "could not start %s serve - see %s"
+                % (binary, os.path.join(LOG_DIR, "ollama.log")))
+    if oll["mode"] == "system-service":
+        return ("installed as a system service, not running. An administrator "
+                "starts it:  sudo systemctl start ollama")
+    return "NOT INSTALLED. Run:  ai-paladin setup"
+
+
 def main():
+    ollama_note = ensure_ollama()
     _boot_onprem()
     health = onprem_health()
     guard = boot_guard()
@@ -1059,8 +1090,9 @@ def main():
         print("  on-prem   %s (%s)" % (sel.get("name", sel["id"]), sel["id"]))
     else:
         print("  on-prem   STOPPED - %s" % sel.get("stopped", "no model"))
-    print("            %s" % ("ONLINE" if health["online"] else
-                              "OFFLINE - start ollama, or run: ai-paladin setup"))
+    print("            %s" % ("ONLINE" if health["online"] else "OFFLINE"))
+    if ollama_note:
+        print("  ollama    %s" % ollama_note)
     for bot in ("sentry", "clerk"):
         eff = bots.effective(bot)
         print("  %-9s %s" % (bot, eff["model"] if eff["model"]

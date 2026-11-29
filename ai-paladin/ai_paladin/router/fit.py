@@ -7,9 +7,9 @@ and the result is placed in one tier (docs/ROADMAP.md section 8):
 
     green   GPU, half or less   fits in VRAM using <= 50% of it
     blue    GPU, full           fits in VRAM, uses > 50%
-    amber   split               part VRAM, part system RAM
+    amber   split               part VRAM, and <= 50% of RAM for the rest
     purple  RAM, half or less   CPU only, <= 50% of RAM
-    orange  RAM, heavy          CPU only, > 50% of RAM
+    orange  heavy               > 50% of RAM, CPU only or split
     red     will not fit        shown disabled, with the reason
 
 Every tier carries a text label; colour is never the only signal.
@@ -46,7 +46,7 @@ TIERS = {
     "blue":   {"label": "GPU, fills it", "rank": 1},
     "amber":  {"label": "split between GPU and RAM", "rank": 2},
     "purple": {"label": "CPU, room to spare", "rank": 3},
-    "orange": {"label": "CPU, heavy", "rank": 4},
+    "orange": {"label": "heavy - takes most of the RAM", "rank": 4},
     "red":    {"label": "will not fit", "rank": 9},
 }
 # Tiers a recommendation will use without being asked twice, best first.
@@ -139,9 +139,10 @@ def tier(total_gb: float, ram_gb: float, vram_gb: float, gpu_on: bool) -> dict:
         tid = "green" if total_gb <= 0.5 * vram_gb else "blue"
         why = "%.1f GB of %.1f GB VRAM" % (total_gb, vram_gb)
     elif vram_gb and total_gb <= vram_gb + ram_gb:
-        tid = "amber"
-        why = ("%.1f GB needed: %.1f GB VRAM plus %.1f GB of system RAM"
-               % (total_gb, vram_gb, total_gb - vram_gb))
+        # The part that spills into system RAM is judged like any RAM use.
+        tid = "amber" if total_gb - vram_gb <= 0.5 * ram_gb else "orange"
+        why = ("%.1f GB needed: %.1f GB VRAM plus %.1f GB of %.1f GB system RAM"
+               % (total_gb, vram_gb, total_gb - vram_gb, ram_gb))
     elif total_gb <= ram_gb:
         tid = "purple" if total_gb <= 0.5 * ram_gb else "orange"
         why = "%.1f GB of %.1f GB RAM" % (total_gb, ram_gb)
@@ -179,7 +180,9 @@ def assess(model: dict, hw: dict, gpu_on: bool, ctx: int = None,
     ram_gb = (hw.get("ram") or {}).get("total_gb") or 0
     vram_gb = hw.get("usable_vram_gb") or 0
     t = tier(n["total_gb"], ram_gb, vram_gb, gpu_on)
-    on_gpu = t["id"] in ("green", "blue", "amber")
+    # A split model is paced by its slower, system-RAM part, so only a
+    # model wholly in VRAM is estimated at GPU speed.
+    on_gpu = t["id"] in ("green", "blue")
     over = budget_gb is not None and n["total_gb"] > float(budget_gb)
     return {"need": n, "tier": t,
             "speed": speed(model, "gpu" if on_gpu else "cpu", bandwidth),

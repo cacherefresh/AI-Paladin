@@ -7,6 +7,13 @@ The `ai-paladin` command.
                                ./run_demo.sh does
     ai-paladin --where         print which files are in force, and exit
     ai-paladin --port 8800     listen on another port
+    ai-paladin setup           check this machine, recommend a model for each
+                               bot, and install Ollama and those models - each
+                               only after you say yes. Never uses sudo.
+                               Options: --dry-run, --yes, --no-models.
+    ai-paladin doctor          the hardware and Ollama report only
+    ai-paladin models          list the catalog and what is installed
+    ai-paladin models add      add your own model to custom_models.yaml
     ai-paladin uninstall       run this FIRST, then `pip uninstall ai-paladin`.
                                Removes the hooks AI-Paladin added outside
                                Python (Claude Code settings entries), and only
@@ -273,21 +280,96 @@ def uninstall(argv) -> int:
     return 1 if kept_modified else 0
 
 
+def _use_demo_folders() -> bool:
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    if not os.path.isfile(os.path.join(here, "config", "keywords.yaml")):
+        print("ai-paladin: --demo needs a source checkout (it uses the "
+              "repo's config/ and logs/); this copy is installed from a "
+              "wheel.", file=sys.stderr)
+        return False
+    os.environ["AI_PALADIN_CONFIG_DIR"] = os.path.join(here, "config")
+    os.environ["AI_PALADIN_LOG_DIR"] = os.path.join(here, "logs")
+    return True
+
+
+def models(argv) -> int:
+    """`ai-paladin models` and `ai-paladin models add`."""
+    from ai_paladin.nodes import bots
+    if argv[:1] == ["add"]:
+        ap = argparse.ArgumentParser(
+            prog="ai-paladin models add",
+            description="Add your own model to custom_models.yaml in your "
+                        "settings folder. The licence allowlist and the "
+                        "model-origin rule still apply to it. The origin is "
+                        "what you declare; AI-Paladin cannot verify it.")
+        ap.add_argument("--id", required=True, help="the Ollama tag, e.g. mymodel:70b")
+        ap.add_argument("--name", required=True)
+        ap.add_argument("--vendor", required=True)
+        ap.add_argument("--origin", required=True,
+                        help="the vendor's country, e.g. US")
+        ap.add_argument("--license", required=True, help="SPDX id, e.g. Apache-2.0")
+        ap.add_argument("--roles", required=True, nargs="+",
+                        choices=list(bots.BOTS))
+        ap.add_argument("--size-gb", required=True, type=float,
+                        help="download size in GB")
+        ap.add_argument("--coding", action="store_true",
+                        help="label it as good for coding")
+        a = ap.parse_args(argv[1:])
+        try:
+            item = bots.add_custom({
+                "id": a.id, "name": a.name, "vendor": a.vendor,
+                "origin": a.origin, "license": a.license, "roles": a.roles,
+                "weights_gb": a.size_gb,
+                "labels": ["coding"] if a.coding else []})
+        except ValueError as exc:
+            print("ai-paladin: not added - %s" % exc, file=sys.stderr)
+            return 2
+        print("added %s to %s" % (item["id"], bots.custom_path()))
+        m = bots.entry(item["id"])
+        if not m["license_ok"]:
+            print("note: licence %s is not on the catalog's allowlist, so it "
+                  "is listed but cannot be selected." % m["license"])
+        if not m["origin_ok"]:
+            print("note: %s, so it is listed but cannot be selected."
+                  % m["origin_why"])
+        return 0
+    names = bots.installed()
+    print("%-44s %-9s %-7s %-11s %s" % ("MODEL", "SIZE", "ORIGIN", "LICENCE",
+                                        "STATUS"))
+    for m in bots.catalog()["models"]:
+        if not m["license_ok"]:
+            status = "blocked: licence not on the allowlist"
+        elif not m["origin_ok"]:
+            status = "blocked: " + m["origin_why"]
+        elif names is None:
+            status = "Ollama is not answering"
+        else:
+            status = ("installed" if bots.is_installed(m["id"], names)
+                      else "not downloaded")
+        print("%-44s %6.1f GB %-7s %-11s %s%s"
+              % (m["id"][:44], m["weights_gb"], m.get("origin", "?"),
+                 m.get("license", "?"), status,
+                 "  (yours)" if m.get("custom") else ""))
+    return 0
+
+
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["uninstall"]:
         return uninstall(argv[1:])
+    if argv[:1] in (["setup"], ["doctor"], ["models"]):
+        # --demo may follow the subcommand: use the repo's config/ and logs/.
+        rest = [a for a in argv[1:] if a != "--demo"]
+        if "--demo" in argv[1:] and not _use_demo_folders():
+            return 2
+        if argv[0] == "models":
+            return models(rest)
+        from ai_paladin import setup_cmd
+        return setup_cmd.main(rest) if argv[0] == "setup" else setup_cmd.doctor(rest)
     args = _parse(argv)
 
-    if args.demo:
-        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        if not os.path.isfile(os.path.join(here, "config", "keywords.yaml")):
-            print("ai-paladin: --demo needs a source checkout (it uses the "
-                  "repo's config/ and logs/); this copy is installed from a "
-                  "wheel.", file=sys.stderr)
-            return 2
-        os.environ["AI_PALADIN_CONFIG_DIR"] = os.path.join(here, "config")
-        os.environ["AI_PALADIN_LOG_DIR"] = os.path.join(here, "logs")
+    if args.demo and not _use_demo_folders():
+        return 2
     if args.port:
         os.environ["PALADIN_PORT"] = str(args.port)
 

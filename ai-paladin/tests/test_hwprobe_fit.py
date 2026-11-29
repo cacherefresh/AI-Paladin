@@ -189,6 +189,7 @@ class FitTests(unittest.TestCase):
         self.assertEqual(t(10, 32, 24, True), "green")
         self.assertEqual(t(20, 32, 24, True), "blue")
         self.assertEqual(t(30, 32, 24, True), "amber")
+        self.assertEqual(t(50, 32, 24, True), "orange")   # spills 26 of 32 GB
         self.assertEqual(t(10, 32, 0, True), "purple")
         self.assertEqual(t(20, 32, 0, True), "orange")
         self.assertEqual(t(40, 32, 0, True), "red")
