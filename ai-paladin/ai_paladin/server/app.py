@@ -1167,13 +1167,14 @@ def open_setup_window(mode: str = None, opener=None) -> str:
     missing = setup_flow.needs() if mode == "auto" else []
     if mode == "auto" and not missing:
         return ""
-    url = "http://127.0.0.1:%d/setup" % PORT
+    url = window.setup_url(PORT)
     how = (opener or window.open_window)(url)
     if missing:
         print("  setup     %s" % "; ".join(missing))
     if how:
-        line = "opened the setup window (%s)" % ("app window" if how == "app"
-                                                  else "browser tab")
+        line = "opened the setup window (%s): %s" % (
+            "app window" if how == "app" else "a tab in your default browser",
+            url)
     else:
         line = "no window could be opened here - open %s yourself" % url
     print("  setup     %s\n" % line)

@@ -387,9 +387,10 @@ def _setup_window(rest: list, demo: bool):
         return None
     port = int(os.environ.get("PALADIN_PORT", "8722"))
     if _router_answering(port):
-        how = window.open_window("http://127.0.0.1:%d/setup" % port)
+        url = window.setup_url(port)
+        how = window.open_window(url)
         if how:
-            print("Opened the setup window on the running router.")
+            print("Opened the setup window on the running router: %s" % url)
             return 0
         print("Could not open a window; setup runs in the terminal.\n")
         return None

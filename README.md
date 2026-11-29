@@ -38,12 +38,19 @@ by itself when you run `ai-paladin` and Ollama or a bot's model is missing.
  └──────────────────────────────────────────────────┘
 ```
 
-The window is a browser in app mode (Chrome, Chromium, Edge or Brave, with
-its own profile folder), showing a page the router serves on 127.0.0.1. No
-GUI toolkit is needed: Python's Tk needs a system package and sudo on
-Ubuntu, so it is not used. With only Firefox it opens as an ordinary tab.
-With no screen (SSH, a server) setup asks its questions in the terminal
-instead, and so does `ai-paladin setup --terminal`. `ai-paladin --no-window`
+The window is a page the router serves on 127.0.0.1, shown by a browser
+you already have. No particular browser and no GUI toolkit is needed
+(Python's Tk needs a system package and sudo on Ubuntu, so it is not used):
+
+| You have | What opens |
+|---|---|
+| Chrome, Chromium, Edge or Brave | A small app window, no tabs or address bar, with its own profile folder |
+| Any other default browser (Firefox, ...) | An ordinary tab in it, on any distribution |
+| WSL | A tab in the Windows default browser, at `http://localhost:8722/setup`. This relies on WSL's own localhost forwarding (on by default in WSL 2) |
+| No screen (SSH, a server) | Nothing; setup asks its questions in the terminal |
+
+The address is printed in the terminal too, so you can open it yourself.
+The terminal version is also `ai-paladin setup --terminal`. `ai-paladin --no-window`
 (or `AI_PALADIN_NO_WINDOW=1`) starts the router without it.
 
 The window and the terminal run the same steps on the same code. Every

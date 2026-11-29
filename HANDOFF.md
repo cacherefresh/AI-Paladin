@@ -215,7 +215,11 @@ not new code, unless it fails.
    stand-ins. Do it once in the setup window (it should open by itself
    on a desktop; check it opens as a small app window, Install Ollama
    asks to confirm, the log fills, a model downloads) and once with
-   `--terminal`. The window was checked only as a headless screenshot.
+   `--terminal`. The window was checked only as a headless screenshot. The
+   default-browser tab and the WSL path (Windows browser through
+   `wslview` / `explorer.exe`, address `localhost`) are tested with
+   stand-ins only; nobody has run them on a Firefox-only desktop or
+   under WSL.
 4. **Try the extension in VS Code**: `npx @vscode/vsce package` in
    `vscode/ai-paladin/`, install the `.vsix`, open a scratch folder,
    start `ai-paladin`, ask for a change, accept one edit and reject

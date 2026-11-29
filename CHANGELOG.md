@@ -50,7 +50,9 @@ over which model each bot runs and on what resources. Built on
   router at `/setup`), and `ai-paladin` opens it by itself when Ollama or
   a bot's model is missing. Same steps and code as the terminal version;
   the Ollama install sits behind a server-issued confirmation and is
-  refused when sealed. No GUI toolkit, so nothing more to install.
+  refused when sealed. No GUI toolkit and no particular browser is
+  needed: without a Chromium-family browser it is a tab in the default
+  browser, and under WSL a tab in the Windows default browser.
   `--terminal` keeps the questions in the terminal; `--no-window` or
   `AI_PALADIN_NO_WINDOW=1` turns the window off.
 - When nothing answers as Ollama and there is no system service,

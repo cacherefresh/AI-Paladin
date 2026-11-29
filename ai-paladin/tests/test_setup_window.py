@@ -40,6 +40,7 @@ class WindowTests(unittest.TestCase):
         calls = []
         env = {"DISPLAY": ":0", "XDG_STATE_HOME": tempfile.mkdtemp()}
         with mock.patch.dict(os.environ, env, clear=False), \
+                mock.patch.object(window, "is_wsl", lambda env=None: False), \
                 mock.patch.dict(os.environ, {"AI_PALADIN_NO_WINDOW": ""}):
             how = window.open_window(
                 "http://127.0.0.1:8722/setup",
@@ -61,16 +62,45 @@ class WindowTests(unittest.TestCase):
 
     def test_without_an_app_browser_it_opens_a_tab(self):
         with mock.patch.dict(os.environ, {"DISPLAY": ":0",
-                                          "AI_PALADIN_NO_WINDOW": ""}):
+                                          "AI_PALADIN_NO_WINDOW": ""}), \
+                mock.patch.object(window, "is_wsl", lambda env=None: False):
             how = window.open_window("http://x/setup", which=lambda n: None,
                                      popen=lambda *a, **k: self.fail("no popen"),
                                      fallback=lambda url: True)
         self.assertEqual(how, "tab")
 
+    def test_wsl_without_a_display_uses_the_windows_browser(self):
+        calls = []
+        env = {"DISPLAY": "", "WAYLAND_DISPLAY": "", "WSL_DISTRO_NAME": "Ubuntu",
+               "AI_PALADIN_NO_WINDOW": ""}
+        with mock.patch.dict(os.environ, env):
+            self.assertEqual(window.setup_url(8722), "http://localhost:8722/setup")
+            how = window.open_window(
+                window.setup_url(8722),
+                which=lambda n: "/mnt/c/Windows/explorer.exe"
+                if n == "explorer.exe" else None,
+                popen=lambda cmd, **kw: calls.append(cmd),
+                fallback=lambda url: self.fail("no fallback expected"))
+        self.assertEqual(how, "tab")
+        self.assertEqual(calls, [["/mnt/c/Windows/explorer.exe",
+                                  "http://localhost:8722/setup"]])
+
+    def test_wsl_with_no_way_to_reach_windows_has_no_screen(self):
+        env = {"DISPLAY": "", "WAYLAND_DISPLAY": "", "WSL_DISTRO_NAME": "Ubuntu"}
+        if sys.platform.startswith("linux"):
+            self.assertFalse(window.has_screen(env, which=lambda n: None))
+            self.assertTrue(window.has_screen(
+                env, which=lambda n: "/usr/bin/wslview" if n == "wslview" else None))
+
+    def test_outside_wsl_the_address_is_the_loopback_literal(self):
+        with mock.patch.object(window, "is_wsl", lambda env=None: False):
+            self.assertEqual(window.setup_url(8722), "http://127.0.0.1:8722/setup")
+
     def test_no_screen_or_switched_off_opens_nothing(self):
         never = lambda *a, **k: self.fail("must not open")
         with mock.patch.dict(os.environ, {"DISPLAY": "", "WAYLAND_DISPLAY": "",
-                                          "AI_PALADIN_NO_WINDOW": ""}):
+                                          "AI_PALADIN_NO_WINDOW": ""}), \
+                mock.patch.object(window, "is_wsl", lambda env=None: False):
             if sys.platform.startswith("linux"):
                 self.assertEqual(window.open_window("u", which=never, popen=never,
                                                     fallback=never), "")
@@ -94,7 +124,7 @@ class BootWindowTests(unittest.TestCase):
         with mock.patch.object(setup_flow, "needs",
                                lambda: ["Ollama is not installed"]):
             app.open_setup_window("auto", opener=lambda u: opened.append(u) or "app")
-        self.assertEqual(opened, ["http://127.0.0.1:%d/setup" % app.PORT])
+        self.assertEqual(opened, [window.setup_url(app.PORT)])
 
     def test_setup_always_opens(self):
         opened = []
@@ -110,7 +140,7 @@ class CliTests(unittest.TestCase):
             self.assertIsNone(cli._setup_window([flag], False))
 
     def test_no_screen_falls_back_to_the_terminal(self):
-        with mock.patch.object(window, "has_screen", lambda env=None: False), \
+        with mock.patch.object(window, "has_screen", lambda *a, **k: False), \
                 mock.patch.object(window, "disabled", lambda: False):
             self.assertIsNone(cli._setup_window([], False))
 
