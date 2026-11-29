@@ -35,8 +35,11 @@ same machine**, and when none is running the side bar walks you through it:
 | 3. Set up Ollama and the models | The side bar shows the router's setup page: hardware, Ollama (installed for your user if missing), a model for each bot. Each download asks first. | The router, behind its own checks |
 | 4. Chat | The chat replaces the setup page. | |
 
-The same steps are in **AI-Paladin: Get Started** (a VS Code walkthrough,
-opened once the first time the extension runs with no router answering).
+The same steps are in the **AI-Paladin Welcome** tab, which opens once the
+first time the extension runs with no router answering, and any time from
+**AI-Paladin: Get Started**. They are also listed as a walkthrough on VS
+Code's own Welcome page (that tab is VS Code's and is always named
+"Welcome").
 
 Already installed the router yourself?
 
@@ -164,7 +167,8 @@ repository cannot change what Install or Start run.
 
 | Command | Notes |
 |---|---|
-| `AI-Paladin: Get Started` | The four-step walkthrough. |
+| `AI-Paladin: Get Started` | Opens the AI-Paladin Welcome tab: the four steps, with what is already done ticked. |
+| `AI-Paladin: Open the VS Code Walkthrough` | The same steps on VS Code's built-in Welcome page. |
 | `AI-Paladin: Install the Router` | Shows the command, asks, then runs it in a terminal. Never sudo. |
 | `AI-Paladin: Start the Router` | Runs `ai-paladin --no-window` in a terminal. |
 | `AI-Paladin: Set Up Ollama and Models` | Shows the router's setup page in the side bar. |

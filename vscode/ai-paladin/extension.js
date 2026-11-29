@@ -44,12 +44,19 @@ const OFFLINE_POLL_MS = 10000;   // back off when the router is down
 const WAITING_POLL_MS = 1500;    // just after Install or Start was pressed
 const TERMINAL_NAME = "AI-Paladin";
 const WALKTHROUGH = "cacherefresh.ai-paladin#aiPaladin.start";
+const WELCOME_TAB = "AI-Paladin Welcome";
+const WELCOME_TITLE = "Get Started with AI-Paladin";
+const WELCOME_SUBTITLE =
+  "A product of \u2102ache \u211defresh - \ud83d\udd4aPeaceOnEarth(POE)\ud83d\udc26\u200d\u2b1b";
+const WELCOME_LEAD = "From a fresh install to an on-prem chat in four steps. "
+  + "Nothing is downloaded without your say-so, and nothing needs sudo.";
 const REQUEST_TIMEOUT_MS = 1500; // loopback; if it is slow, it is wedged
 
 const PROPOSED_SCHEME = "ai-paladin-proposed";
 
 let statusItem = null;
 let panel = null;
+let welcome = null;            // the "AI-Paladin Welcome" tab, when open
 let sideView = null;
 const proposals = new Map();   // id -> proposal from the router
 let timer = null;
@@ -111,6 +118,7 @@ async function tick() {
     online = !!state;
     foundKey = key;
     showSide();
+    showWelcome();
   }
   schedule(state ? onlinePollMs()
     : Date.now() < waitingUntil ? WAITING_POLL_MS : OFFLINE_POLL_MS);
@@ -259,6 +267,112 @@ async function showSide() {
   if (sideView === view) {
     view.webview.html = consoleHtml(endpoint(), true, setup ? "setup" : "");
   }
+}
+
+// The "AI-Paladin Welcome" tab: the same four steps as the side bar, as an
+// editor tab of our own. VS Code's built-in Welcome page cannot be renamed
+// by an extension, so the first-run page is this one.
+function welcomeHtml(found, command, running) {
+  const csp = "default-src 'none'; style-src 'unsafe-inline'; "
+    + "script-src 'unsafe-inline'";
+  const tick = '<span class="ok">&#10003;</span> ';
+  const where = found
+    ? "<p>" + tick + "Found: <code>" + esc(found.bin) + "</code></p>"
+    : '<p class="dim">Install runs this in a terminal, as you, with no sudo, '
+      + "after you confirm:</p><pre>" + esc(command) + "</pre>";
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="${csp}">
+<style>
+  body{margin:0;padding:28px 32px;line-height:1.55;max-width:760px;
+    background:var(--vscode-editor-background);color:var(--vscode-foreground);
+    font-family:var(--vscode-font-family);font-size:var(--vscode-font-size)}
+  h1{font-size:1.9em;font-weight:600;margin:0}
+  .sub{font-size:1.05em;margin:4px 0 10px;
+    color:var(--vscode-textLink-foreground)}
+  .lead{opacity:.85;margin:0 0 18px}
+  h2{font-size:1.1em;margin:0 0 4px}
+  .step{border:1px solid var(--vscode-panel-border);border-radius:6px;
+    padding:12px 14px;margin:10px 0}
+  .n{display:inline-block;min-width:1.6em;font-weight:700}
+  .dim{opacity:.8} .ok{color:var(--vscode-testing-iconPassed,#3fb950)}
+  p{margin:4px 0}
+  pre,code{font-family:var(--vscode-editor-font-family);font-size:.92em}
+  pre{white-space:pre-wrap;word-break:break-all;margin:6px 0;padding:6px 8px;
+    background:var(--vscode-textCodeBlock-background);border-radius:4px}
+  button{font:inherit;padding:5px 14px;border:0;border-radius:3px;cursor:pointer;
+    margin-top:6px;background:var(--vscode-button-background);
+    color:var(--vscode-button-foreground)}
+  button:hover{background:var(--vscode-button-hoverBackground)}
+  button.alt{background:var(--vscode-button-secondaryBackground);
+    color:var(--vscode-button-secondaryForeground)}
+</style>
+</head>
+<body>
+  <h1>${esc(WELCOME_TITLE)}</h1>
+  <p class="sub">${esc(WELCOME_SUBTITLE)}</p>
+  <p class="lead">${esc(WELCOME_LEAD)}</p>
+  <div class="step">
+    <h2><span class="n">1</span>Install the router</h2>
+    ${where}
+    ${found ? "" : '<button id="install">Install&hellip;</button>'}
+  </div>
+  <div class="step">
+    <h2><span class="n">2</span>Start it</h2>
+    ${running
+      ? "<p>" + tick + "The router is running.</p>"
+      : '<p class="dim">Runs <code>ai-paladin --no-window</code> in a terminal '
+        + "you can see. Stop it there with Ctrl+C.</p>"
+        + '<button id="start"' + (found ? "" : ' class="alt"')
+        + ">Start AI-Paladin</button>"}
+  </div>
+  <div class="step">
+    <h2><span class="n">3</span>Set up Ollama and the models</h2>
+    <p class="dim">The router checks this machine, recommends a model for each
+    bot, and asks before each download. No sudo.</p>
+    <button id="setup" class="${running ? "" : "alt"}">Open setup</button>
+  </div>
+  <div class="step">
+    <h2><span class="n">4</span>Chat, and review edits</h2>
+    <p class="dim">Ask from the side bar. A change the on-prem model proposes
+    opens as a diff; a file changes only when you press Accept.</p>
+    <button id="chat" class="${running ? "" : "alt"}">Open the chat</button>
+  </div>
+<script>
+  const vs = acquireVsCodeApi();
+  function on(id, type){
+    const el = document.getElementById(id);
+    if (el) el.addEventListener("click", function(){ vs.postMessage({type: type}); });
+  }
+  on("install", "install"); on("start", "start");
+  on("setup", "setup"); on("chat", "chat");
+</script>
+</body>
+</html>`;
+}
+
+function showWelcome() {
+  if (welcome) {
+    welcome.webview.html = welcomeHtml(findRouter(), installCommand(), !!online);
+  }
+}
+
+function openWelcome() {
+  if (welcome) return welcome.reveal();
+  welcome = vscode.window.createWebviewPanel(
+    "aiPaladin.welcome", WELCOME_TAB, vscode.ViewColumn.Active,
+    { enableScripts: true });
+  welcome.webview.onDidReceiveMessage(function (msg) {
+    if (!msg) return;
+    if (msg.type === "install") installRouter();
+    else if (msg.type === "start") startRouter();
+    else if (msg.type === "setup") openSetup();
+    else if (msg.type === "chat") focusChat();
+  });
+  welcome.onDidDispose(function () { welcome = null; });
+  showWelcome();
 }
 
 function esc(text) {
@@ -779,6 +893,7 @@ function openSetup() {
   schedule(0);
 }
 
+// VS Code's own walkthrough page (its tab is always named "Welcome").
 function openWalkthrough() {
   vscode.commands.executeCommand("workbench.action.openWalkthrough",
                                  WALKTHROUGH, false);
@@ -807,7 +922,8 @@ function activate(context) {
     vscode.commands.registerCommand("aiPaladin.installRouter", installRouter),
     vscode.commands.registerCommand("aiPaladin.startRouter", startRouter),
     vscode.commands.registerCommand("aiPaladin.openSetup", openSetup),
-    vscode.commands.registerCommand("aiPaladin.getStarted", openWalkthrough),
+    vscode.commands.registerCommand("aiPaladin.getStarted", openWelcome),
+    vscode.commands.registerCommand("aiPaladin.openWalkthrough", openWalkthrough),
     vscode.window.registerWebviewViewProvider("aiPaladin.chat", chatProvider, {
       webviewOptions: { retainContextWhenHidden: true },
     }),
@@ -831,11 +947,11 @@ function activate(context) {
   );
 
   // The first time the extension runs and no router answers, open the
-  // walkthrough once. Never again after that; the command stays available.
+  // "AI-Paladin Welcome" tab once. Never again after that; the command stays available.
   tick().then(function () {
     if (!online && !context.globalState.get("aiPaladin.welcomed")) {
       context.globalState.update("aiPaladin.welcomed", true);
-      openWalkthrough();
+      openWelcome();
     }
   });
 }
@@ -851,5 +967,5 @@ module.exports = {
   // for test/extension.test.js only
   _test: { locate, reviewEdit, sha256, consoleHtml, proposals, installRouter,
            startRouter, installCommand, startCommand, findRouter, startHtml,
-           managedVenv, q },
+           welcomeHtml, managedVenv, q, WELCOME_TAB, WELCOME_SUBTITLE },
 };

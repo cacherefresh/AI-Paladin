@@ -248,6 +248,22 @@ const tests = {
     assert.ok(!found.includes('id="install"'));
     assert.ok(found.includes("/x/ai-paladin"));
   },
+  async "the welcome tab has its name, the subtitle before the lead, and loads nothing"() {
+    assert.strictEqual(ext.WELCOME_TAB, "AI-Paladin Welcome");
+    assert.strictEqual(ext.WELCOME_SUBTITLE,
+      "A product of ℂache ℝefresh - 🕊PeaceOnEarth(POE)🐦‍⬛");
+    const html = ext.welcomeHtml(null, "the <command>", false);
+    const title = html.indexOf("Get Started with AI-Paladin");
+    const sub = html.indexOf(ext.WELCOME_SUBTITLE);
+    const lead = html.indexOf("From a fresh install");
+    assert.ok(title > 0 && title < sub && sub < lead);
+    assert.ok(html.includes("the &lt;command&gt;"));
+    assert.ok(html.includes("default-src 'none'"));
+    assert.ok(!/<iframe|https?:\/\//.test(html));
+    const up = ext.welcomeHtml({ bin: "/x/ai-paladin", how: "path" }, "c", true);
+    assert.ok(!up.includes('id="install"') && !up.includes('id="start"'));
+    assert.ok(up.includes("The router is running."));
+  },
   async "the side bar can frame the setup page from the router only"() {
     const html = ext.consoleHtml("http://127.0.0.1:8722", true, "setup");
     assert.ok(html.includes('"http://127.0.0.1:8722/setup"'));
