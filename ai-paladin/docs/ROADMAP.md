@@ -1607,9 +1607,310 @@ the v0.5.0 log shows:
 
 ---
 
+## 11. The on-prem coding agent: writing inside a workspace
+
+**Planned, not built (requested by Rob, 2026-11-30). v0.7.0 lets the
+on-prem model read, search and edit files inside a workspace, in steps;
+v0.8.0 adds running commands.** Nothing below exists yet. Nothing here is
+for BIG-AI: this is the on-prem model working on this machine.
+
+### What it is for
+
+Today the on-prem model proposes one answer's worth of edits to files the
+router picked for it, and every edit needs a click in VS Code (v0.4.0,
+`nodes/edits.py`). The aim is the way of working people know from a
+coding assistant in the editor: ask for a change, and the assistant looks
+around the project, edits the files it needs to, checks its work and
+carries on, inside limits a person set.
+
+### Where it starts from (v0.5.0)
+
+| | Today | v0.7.0 |
+|---|---|---|
+| Which files the model sees | A few the router ranks against the prompt | It lists, reads and searches the workspace itself |
+| How many turns | One answer | A loop, with a step budget and a Stop button |
+| Where an edit may land | Anywhere in the project folder, minus a deny list | Only in directories a person listed, and the scratch folder |
+| How an edit is applied | A click per edit, in VS Code only | By mode: Ask, Accept edits, Plan |
+| Who writes the file | The VS Code extension | The router (so it works with pip install alone) |
+| Commands | None | None (v0.8.0) |
+
+### Decided (Rob, 2026-11-30)
+
+1. **Three modes, like a coding assistant's.** *Ask*: a diff and a click
+   for every edit; the default. *Accept edits*: edits inside the writable
+   directories are applied without a click, each one logged and undoable.
+   *Plan*: read only; the model proposes a plan and writes nothing.
+2. **v0.7.0 is read, search, edit and loop.** Running commands is v0.8.0.
+3. **The allowed directories live in `ai-paladin.code-workspace`**, a VS
+   Code workspace file at the project root, and it must work without VS
+   Code: someone who only ran `pip install` gets the same thing in the
+   browser console.
+4. **The router writes accepted edits itself**, only inside the listed
+   directories and the scratch folder, after its checks. VS Code becomes
+   an optional front end.
+5. **No workspace file yet: scratch only.** Nothing in the project is
+   writable until a person creates the file.
+6. **Writable directories are inside the project folder only.** Listing a
+   directory outside it (a sibling repository, a shared folder) is a
+   multi-repository feature for a release after v0.8.0.
+7. **The scratch folder is inside the project and gitignored, always.** A
+   toggle says who looks after it: the VS Code extension (the default) or,
+   when the toggle is off, the router itself, which is what a pip-only
+   install uses. Its path can be changed in the console's Settings.
+
+### Two rules this changes
+
+Both are in `AGENTS.md` today, and both are replaced, not dropped. They are
+rewritten when the code is, not before.
+
+| Rule today | From v0.7.0 |
+|---|---|
+| "The router never writes a project file." | The router writes a project file only through one module, only inside a writable directory or the scratch folder of an approved workspace file, and never unasked: after a person's Accept, or in Accept-edits mode a person switched on. |
+| "Do not add an auto-accept." | Accept-edits mode is the only one. A person switches it on, with a confirmation; it is audited, shown in the header the whole time, and off again at every start. It never covers a file outside the writable directories, the workspace file, or the exceptions below. |
+
+Unchanged: the model cannot run commands (v0.7.0), cannot change the
+posture, and never works through BIG-AI here.
+
+### Design (a proposal, for Rob's review)
+
+**The workspace file.** `ai-paladin.code-workspace` at the project root.
+VS Code opens it as a workspace; the router reads the same file. It is JSON
+with comments, as VS Code writes it.
+
+    {
+      "folders": [{ "path": "." }],
+      "settings": {
+        "aiPaladin.workspace": {
+          "writable": ["src", "tests", "docs"],   // relative to this file
+          "readOnly": ["vendor"],                 // readable, never written
+          "hidden":   ["secrets", "*.pem"],       // not read at all
+          "scratch":  { "path": ".ai-paladin/scratch",
+                        "managedByExtension": true }
+        }
+      }
+    }
+
+- Paths are relative to the file, and after links are resolved each must
+  be inside the project folder. Anything else is refused when the file is
+  read, with the reason.
+- Never writable, whatever the file says: the workspace file itself,
+  `.git` internals, credential paths, Claude Code's settings, AI-Paladin's
+  own settings, logs, policy files and hook code. `commands.yaml`
+  `write_scope.deny` still applies on top.
+- **The mode is not in the file.** A repository could otherwise switch on
+  Accept edits for whoever cloned it.
+
+**A workspace file is trusted per machine, not because it is in the
+folder.** The file travels with the repository, so a cloned project could
+list everything as writable. The router therefore uses a workspace file
+only after a person on this machine has approved it: the console shows
+the writable list, the person confirms (a server-issued confirmation),
+and the router records the file's checksum in the user's settings folder.
+If the file changes, it is not in force until approved again; until then
+the last approved list is used, narrowed to what both allow. Approval is
+audited.
+
+**Creating the file.** Three ways to the same result, each showing the
+list before anything is saved: `ai-paladin workspace init` in a terminal,
+a button in the console, and a command in the extension. The proposal is
+the project's source folders it can recognise, never the whole tree by
+default, and never a hidden or credential path.
+
+**Enforcement, in code.** A new `ai_paladin/router/workspace.py` reads and
+checks the file and answers one question: may this path be written? Every
+write asks it. A new `ai_paladin/nodes/apply.py` is the **only** module
+that writes a project file (a test holds every other module to that, as
+one holds `edits.py` today). Before a write it re-checks the path, that
+the file is still the one the edit was made against (checksum), and the
+mode; it writes to a temporary file and renames; it keeps the previous
+content so the edit can be undone; and it records the write.
+
+**The model's tools.** Offered through Ollama's tool calling, to a model
+whose catalog entry has the `tools` capability:
+
+| Tool | Does | Limits |
+|---|---|---|
+| `list_files` | Names under a folder | Inside the workspace; hidden paths left out |
+| `read_file` | A file's text, or a range of lines | Text files of a bounded size; credential files and hidden paths refused |
+| `search` | Lines matching a pattern | The same files `read_file` may read; a bounded number of results |
+| `edit_file` | Replace exact text in a file | The file must be writable; the text must match once; goes through `apply.py` by mode |
+| `write_file` | Create a file | The same |
+
+No tool deletes, moves or renames a file in v0.7.0, and none runs a
+command. A model without the `tools` capability keeps today's one-answer
+edit blocks. Everything a tool returns goes through the gates files
+already go through (protected paths, credential withholding); the work
+stays on this machine, so the keyword gate has nothing to stop from
+leaving, but reads are still logged.
+
+**The loop.** The router runs the model, carries out its tool calls, hands
+back the results, and repeats until the model answers without a tool call
+or a budget is reached: a maximum number of steps, of files read, of
+files changed, and of bytes written, per task, set in policy and lowered
+per machine. A Stop button ends it between steps. Each step is on the
+event stream, so the console shows what is being read and changed as it
+happens.
+
+**Modes.**
+
+| Mode | Read tools | An edit inside a writable directory | The scratch folder |
+|---|---|---|---|
+| Ask (default) | yes | Shown as a diff; applied on Accept | Written without a click |
+| Accept edits | yes | Applied, logged, undoable; shown as it happens | Written without a click |
+| Plan | yes | Not offered; the model writes a plan as text | Not written |
+
+Accept edits never applies without a click: an edit to a dependency file
+(it goes through the package log, and from v0.6.0 the install guard), an
+edit that creates a file outside a directory that already has files, or
+more than the per-task budget. Those fall back to Ask. Switching the mode
+on is a lowering of protection: confirmed, audited, shown in the header
+with a colour and a word, and reset to Ask when the router starts.
+
+**Undo.** Every applied edit can be undone from the console, one at a
+time or all of a task's at once, as long as the file has not changed
+since. The previous contents are kept in the log folder, not in the
+project.
+
+**The scratch folder.** `.ai-paladin/scratch/` by default, inside the
+project, with a `.gitignore` entry for it. With `managedByExtension` on
+(the default) the VS Code extension creates the folder and the ignore
+entry; off, the router does, which is the pip-only path. It is the one
+place the model may write without a click in Ask mode. It has a size
+budget and a Clear button. Changing its path is a console setting, saved
+in the workspace file, and the new path must still be inside the project.
+
+**With and without VS Code.** The same checks and the same writer either
+way. With the extension, the diff opens in the editor and Accept there
+tells the router to apply it. Without it, the diff, Accept, Reject and
+Undo are in the browser console.
+
+### What it will and will not do
+
+Stated first wherever this is described:
+
+- **The directory list is enforced by the router, for the router's own
+  writes.** It is not an operating-system sandbox. It does not limit a
+  person, another program, or a Claude Code agent (that is the hook's
+  job).
+- **A wrong edit is still a wrong edit.** The checks are about where an
+  edit lands, not whether it is correct. In Accept-edits mode nobody has
+  looked at it yet; undo and version control are what you fall back on.
+- **Smaller models are worse at this.** How well the loop works depends on
+  the on-prem model; that has to be measured, not assumed (todo 14).
+- **The Accept click proves a client asked, not that a person did.** Any
+  program running as this user can reach the router on loopback
+  (`api_guard`). A router that can write files makes that limit matter
+  more; see question 1.
+
+### Todo list - v0.7.0
+
+Each step is one commit with its tests, on feature branches merged into
+`feature/v0.7.0`. Steps marked **(gate)** change a gate file or a rule in
+`AGENTS.md` and need Rob's review. Tests never touch a real project: they
+work in temporary folders.
+
+- [ ] 0. **Before any code: ask Rob the open questions below again.** The
+      answers in this section marked "proposal" are recommendations, not
+      his decisions.
+- [ ] 1. `router/workspace.py`: read `ai-paladin.code-workspace` (JSON with
+      comments), check every path, the never-writable list, and "may this
+      path be written / read". Fixtures for links out of the project,
+      `..`, absolute paths, the file listing itself.
+- [ ] 2. Per-machine approval of a workspace file: the checksum record in
+      the settings folder, the confirmation, re-approval when the file
+      changes, the audit lines. No file, or an unapproved one: scratch
+      only.
+- [ ] 3. `ai-paladin workspace init | show | approve` in the terminal, and
+      the same in the console: a proposed writable list, shown before it
+      is saved.
+- [ ] 4. **(gate)** `nodes/apply.py`, the only writer: path, checksum and
+      mode re-checked; temporary file and rename; the previous content
+      kept for undo; `edits.jsonl` in the log folder. A test that no other
+      module writes a project file. `AGENTS.md`: the two rules rewritten
+      as in "Two rules this changes".
+- [ ] 5. `nodes/edits.py`: an edit must land in a writable directory or
+      the scratch folder; today's checks stay.
+- [ ] 6. Accept and Reject through the router (`POST /api/edits/apply`),
+      so the browser console can apply an edit; the extension calls the
+      same thing. Undo, per edit and per task.
+- [ ] 7. The read tools (`list_files`, `read_file`, `search`) behind the
+      same gates as corpus reads, with `hidden` and `readOnly`.
+- [ ] 8. The write tools (`edit_file`, `write_file`) through `apply.py`.
+- [ ] 9. The loop in `nodes/ollama_worker.py`: tool rounds, the per-task
+      budgets, Stop, the events for each step; one-answer edit blocks kept
+      for models without tools.
+- [ ] 10. **(gate)** Modes: Ask, Accept edits, Plan. `policy.yaml`: the
+      default mode, the budgets, a `lock` that pins Ask. Switching Accept
+      edits on is confirmed, audited, reported at start as having been
+      on, and reset to Ask. The exceptions that always ask.
+- [ ] 11. The scratch folder: created and gitignored by the extension or
+      by the router according to the toggle; the size budget; Clear; the
+      path setting in the console.
+- [ ] 12. Console: the mode switch in the header (colour and word), the
+      workspace card in Settings (writable, read only, hidden, scratch,
+      approve), a step list for a running task, diffs with Accept, Reject
+      and Undo, Stop.
+- [ ] 13. Extension: open or create the workspace file, the mode in the
+      status bar, the diff and Accept in the editor calling the router,
+      the scratch toggle. The extension still has no command that changes
+      the posture.
+- [ ] 14. A bench for the loop (`bench/`): a small set of change requests
+      on a sample project, scored by whether the result is right, per
+      model. Reported as measured, on one machine.
+- [ ] 15. Docs: README, `AGENTS.md`, the manual, CHANGELOG, HANDOFF; the
+      limits above, in the same words. Version 0.7.0.
+- [ ] 16. Live check on a scratch project, with and without VS Code: Plan
+      writes nothing; Ask applies only on Accept; Accept edits stays
+      inside the list; an edit outside it is refused; Undo restores; a
+      changed workspace file is not in force until approved.
+
+### v0.8.0: running commands (slated, not designed)
+
+Decision (Rob, 2026-11-30): the on-prem model running commands, such as
+tests, comes after file editing, in v0.8.0. To be designed then. Starting
+points: commands a person named in the workspace file rather than a free
+shell (see "Feature request: named commands on target hosts" above); each
+run approved, or allowed by name in a mode; the working directory inside
+the workspace; no network unless the posture allows it; the package log
+and, from v0.6.0, the install guard applied to anything it installs; and
+the same honest statement that this is not a sandbox.
+
+### Later: more than one repository (after v0.8.0)
+
+Decision (Rob, 2026-11-30): a writable directory outside the project
+folder (a sibling repository, a shared docs folder) is a multi-repository
+feature for a release after v0.8.0. Until then every writable directory is
+inside the project folder that holds the workspace file.
+
+### Open questions (to ask Rob when v0.7.0 work begins)
+
+1. **Should a write need more than the API token?** Today any program
+   running as this user can call the router. Options: nothing more;
+   Accept-edits mode needs the console to be open and re-confirmed every
+   so often; or a per-session code shown in the terminal. Proposal: the
+   mode expires after a set time and at every start.
+2. **With VS Code open, who writes?** The router (one writer everywhere,
+   but an unsaved buffer in the editor can then disagree with the file),
+   or the extension when it is connected (keeps the editor's own undo and
+   unsaved changes right; two writers to keep to the same rules).
+   Proposal: the router writes, and the extension refuses to send an
+   Accept for a file with unsaved changes.
+3. **Deleting, moving and renaming files**: not in v0.7.0 as proposed.
+   Wanted, and if so always behind a click?
+4. **Plan mode and the scratch folder**: may Plan write its plan to the
+   scratch folder, or nothing at all (the proposal)?
+5. **Default writable list when the file is created**: recognised source
+   folders only (the proposal), or the whole project minus the
+   never-writable list.
+6. **Should Accept edits be available in every posture?** It is all
+   on-prem, so the proposal is yes; an organisation can pin Ask with
+   `lock`.
+7. **Budgets**: the default number of steps, files and bytes per task.
+   To be set from the bench (todo 14), not guessed.
+
 ## Scope note
 
-Sections 1–4 and 6–10 are **roadmap, not product**, and section 5 is half of each: the off-grid posture ships and is enforced; the LAN-scoped ring inside it does not. Section 7 is the one item here that produces evidence rather than capability, and it is the only one that can start today. They do appear in the investor deck,
+Sections 1–4, 6–9 and 11 are **roadmap, not product**; section 10 is built for v0.5.0 and planned for v0.6.0, and section 5 is half of each: the off-grid posture ships and is enforced; the LAN-scoped ring inside it does not. Section 7 is the one item here that produces evidence rather than capability, and it is the only one that can start today. They do appear in the investor deck,
 but only as a clearly-badged *Future endeavour* block placed **after** "The
 honest inventory" — never interleaved with the proof slides.
 

@@ -450,6 +450,28 @@ ROADMAP):
   v0.5.0 package log now records `would_block_at` for each pinned install,
   which is the evidence for the default level.
 
+### (k) v0.7.0: the on-prem model edits files in a workspace (planned)
+
+**Plan only (Rob, 2026-11-30); no code.** On branch `feature/v0.7.0-plan`,
+cut from `feature/v0.5.0`. The plan, its todo list and the open questions
+are `ai-paladin/docs/ROADMAP.md` section 11. Decided by Rob: three modes
+(Ask, Accept edits, Plan); the model reads, searches, edits and loops, and
+running commands is v0.8.0; the allowed directories are in
+`ai-paladin.code-workspace` and must work with pip install alone; the
+router writes accepted edits itself, inside the listed directories and the
+scratch folder; no workspace file means scratch only; writable directories
+are inside the project (outside ones are a multi-repository feature after
+v0.8.0); the scratch folder is in the project and gitignored, looked after
+by the extension or, with the toggle off, by the router.
+
+It replaces two rules in `AGENTS.md` ("the router never writes a project
+file", "do not add an auto-accept") with narrower ones. They are rewritten
+when the code is written, with Rob's review, not before.
+
+Before any code: ask Rob the seven open questions at the end of section 11
+again. Labels `v0.7.0 release target` and `v0.8.0 release target` do not
+exist yet; Rob creates them.
+
 ## How to run the tests
 
 From the repository root, in a virtual environment (Python 3.12 or
