@@ -285,6 +285,21 @@ const tests = {
     assert.deepStrictEqual(ext.vulnSummary(null), { text: "", lines: [] });
     assert.deepStrictEqual(ext.vulnSummary({}), { text: "", lines: [] });
   },
+  async "a new 'just got worse' alert pops up once, and old news does not"() {
+    state.warnings = [];
+    const a1 = { id: "k1@t1", title: "Vulnerabilities just got worse: 9.8 critical, was 6.1 medium",
+                 body: "lodash 4.17.20 just arrived." };
+    // the alert already there when the extension first looks is not shown
+    assert.strictEqual(ext.alertFor({ last_alert: a1 }), "");
+    assert.strictEqual(ext.alertFor({ last_alert: a1 }), "");
+    const a2 = { id: "k2@t2", title: "Vulnerabilities just got worse: 10.0 critical, was 9.8 critical",
+                 body: "left-pad 1.0.0 just arrived." };
+    const shown = ext.alertFor({ last_alert: a2 });
+    assert.ok(/just got worse: 10\.0 critical/.test(shown) && /left-pad/.test(shown));
+    assert.strictEqual(ext.alertFor({ last_alert: a2 }), "");   // once
+    assert.strictEqual(ext.alertFor({ last_alert: null }), ""); // nothing to say
+    assert.strictEqual(state.warnings.length, 1);
+  },
   async "the side bar can frame the setup page from the router only"() {
     const html = ext.consoleHtml("http://127.0.0.1:8722", true, "setup");
     assert.ok(html.includes('"http://127.0.0.1:8722/setup"'));

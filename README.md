@@ -584,9 +584,27 @@ removes the dashboard controls. A dashboard change is saved for this
 machine in `vulnerability_scan.yaml` in your settings folder and written to
 the audit log.
 
-**When it runs.** When the router starts, when the package list has
-changed, and when you press **Scan now**; by itself never more than once an
-hour (system packages: once a day). It is not a live feed.
+**When it runs.** A full scan runs when the router starts, when the
+package list has changed, and when you press **Scan now**; by itself never
+more than once an hour (system packages: once a day).
+
+**New arrivals are looked up at once.** While you code with an AI,
+packages arrive all the time. Within a few seconds of a new line in the
+package log, or of a dependency file in the project changing (a
+`package-lock.json` that grew), the router asks about the versions it has
+not seen before, and only those. That is not held to the hourly limit,
+because it sends just the new names; the posture rule still comes first.
+You are told when it makes things worse:
+
+- when the project's worst known score **rises**: "Vulnerabilities just
+  got worse: 9.8 critical, was 6.1 medium", naming the package that did
+  it and its fixed version;
+- for any other new high or critical finding.
+
+It appears as a card in the chat, the chip in the top bar pulses, it goes
+in the notifications, and VS Code shows a warning. New low and medium
+findings just appear in the list. Under off-grid, or sovereign without
+`api.osv.dev` allowed, new arrivals wait as "not checked".
 
 **The score.** Each finding carries the CVSS base score (0.0 to 10.0)
 calculated from the vector in the record, and its band (low, medium, high,

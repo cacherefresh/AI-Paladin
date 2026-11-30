@@ -102,7 +102,7 @@ _lock = threading.RLock()
 _scan_lock = threading.Lock()
 _fill_lock = threading.Lock()
 _state = {"scanning": False, "last_error": "", "reading": None,
-          "own_skipped": 0}
+          "own_skipped": 0, "quick_pending": False, "last_alert": None}
 _view = {"sig": None, "store": None, "found": {}}
 
 
@@ -737,6 +737,166 @@ def fill_records() -> int:
     return done
 
 
+# ---------------------------------------------------------------------------
+# New arrivals: looked up at once, and said out loud
+# ---------------------------------------------------------------------------
+# While someone is coding with an AI, packages arrive all the time: an
+# install command, a lockfile that grew. Waiting for the hourly scan would
+# mean hearing an hour late that a critical flaw just came in. So the
+# package versions that are NEW since the last look are asked about within
+# seconds. Only those are sent, which is why this is not held to the
+# once-an-hour limit; the posture rule is, as for every query.
+
+_project_seen = {}
+
+
+def project_changed() -> bool:
+    """Have the project's dependency files changed since this was last
+    asked? The first call only takes note. Reads names, times and sizes."""
+    root = PROJECT_ROOT() if settings()["scopes"]["project"] else None
+    sig = None
+    if root and os.path.isdir(root):
+        sig = []
+        for path in _project_files(root):
+            try:
+                st = os.stat(path)
+                sig.append((path, st.st_mtime_ns, st.st_size))
+            except OSError:
+                pass
+        sig = tuple(sig)
+    first = _project_seen.get("sig", "unset") == "unset"
+    changed = not first and sig != _project_seen["sig"]
+    _project_seen["sig"] = sig
+    return changed
+
+
+def _top(found: list):
+    open_ = [f for f in found if f["group"] == "project" and not f["accepted"]]
+    return min(open_, key=cvss.sort_key) if open_ else None
+
+
+def quick_check(reason: str = "arrived") -> dict:
+    """
+    Look up the package versions that have arrived since the last look,
+    and say so if they make things worse. Returns the alert raised, or {}.
+
+    Asks OSV.dev only about versions it has no stored answer for, and only
+    when osv_query_allowed() says yes; otherwise they wait, shown as "not
+    checked". Tells a person (decision, Rob, 2026-11-30):
+
+      - when the project's worst known score RISES, naming the score
+        before and after and the package that did it;
+      - for any other new high or critical finding.
+
+    New low and medium findings simply appear in the list.
+    """
+    st = settings()
+    if not st["enabled"]:
+        return {}
+    if not _scan_lock.acquire(blocking=False):
+        _state["quick_pending"] = True      # a scan is running: look after
+        return {}
+    alert = {}
+    try:
+        _state["quick_pending"] = False
+        store = load()
+        if not store.get("scanned_at"):
+            return {}                       # the first scan reports it all
+        try:
+            packages.resolve_pending()
+        except Exception:
+            pass
+        items = inventory(st)
+        had = {i["key"] for i in store.get("inventory") or []}
+        new = [i for i in items if i["key"] not in had]
+        if not new and len(items) == len(had):
+            return {}
+        before = findings(store, st)
+        held = sorted({i["name"] for i in items if withheld(i["name"])})
+        ask = [i for i in new if i["name"] not in held
+               and i["key"] not in store["packages"]]
+        if ask:
+            allowed, why = query_allowed()
+            if allowed:
+                try:
+                    _refresh(store, ask, CLIENT(), False)
+                except osv.OsvError as exc:
+                    _state["last_error"] = str(exc)
+        store["inventory"] = items
+        store["withheld"] = held
+        alert = _announce(store, st, before, new)
+        save(store)
+    finally:
+        _scan_lock.release()
+    return alert
+
+
+def _announce(store: dict, st: dict, before: list, new_items: list) -> dict:
+    """Compare the findings before and after new packages arrived, and
+    tell a person what got worse. Returns the alert, or {}."""
+    after = findings(store, st)
+    was_keys = {f["key"] for f in before}
+    seen = set(store.get("notified") or [])
+    arrived = {i["key"] for i in new_items}
+    fresh = [f for f in after if f["group"] == "project"
+             and f["key"] not in was_keys and not f["accepted"]
+             and f["key"].rsplit("|", 1)[0] in arrived]
+    if not fresh:
+        return {}
+    was, now = _top(before), _top(after)
+    rose = now is not None and now["key"] not in was_keys and (
+        was is None or cvss.sort_key(now) < cvss.sort_key(was))
+    loud = [f for f in fresh if f["band"] in ("high", "critical")]
+    store["notified"] = sorted(seen | {f["key"] for f in fresh})[-5000:]
+    if not rose and not loud:
+        return {}
+    lead = now if rose else loud[0]
+    others = [f for f in loud if f["key"] != lead["key"]]
+    was_text = severity_text(was) if was else "none known"
+    if rose:
+        title = ("Vulnerabilities just got worse: %s, was %s"
+                 % (severity_text(now), was_text))
+        body = ("%s %s just arrived (%s) and carries %s, %s. The worst known "
+                "score in this project was %s and is now %s."
+                % (lead["name"], lead["version"],
+                   "; ".join(lead["where"]) or "the package log",
+                   lead["cve"], severity_text(lead), was_text,
+                   severity_text(now)))
+    else:
+        title = ("A package that just arrived has a known %s vulnerability"
+                 % lead["band"])
+        body = ("%s %s just arrived (%s) and carries %s, %s. The worst known "
+                "score in this project is unchanged at %s."
+                % (lead["name"], lead["version"],
+                   "; ".join(lead["where"]) or "the package log",
+                   lead["cve"], severity_text(lead), was_text))
+    body += (" Fixed in %s." % lead["fixed"] if lead["fixed"]
+             else " The record names no fixed version.")
+    if others:
+        body += " Also new: %s." % "; ".join(
+            "%s %s (%s, %s)" % (f["name"], f["version"], f["cve"],
+                                severity_text(f)) for f in others[:6])
+        if len(others) > 6:
+            body += " And %d more." % (len(others) - 6)
+    body += " v0.5.0 reports this; it did not block the install."
+    severity = "critical" if lead["band"] == "critical" or rose and \
+        lead["band"] == "high" else "warning"
+    bus.notify("vulns", title, body, severity=severity, package=lead["name"],
+               version=lead["version"], vuln=lead["id"], band=lead["band"],
+               score=lead["score"], rose=rose)
+    alert = {"id": "%s@%s" % (lead["key"], store.get("scanned_at") or ""),
+             "ts": _now(), "rose": rose, "title": title, "body": body,
+             "key": lead["key"], "package": lead["name"],
+             "version": lead["version"], "cve": lead["cve"],
+             "band": lead["band"], "score": lead["score"],
+             "fixed": lead["fixed"], "was": was_text,
+             "now": severity_text(now) if now else "none known",
+             "others": len(others)}
+    _state["last_alert"] = alert
+    bus.emit("vuln_alert", **alert)
+    return alert
+
+
 def maybe_fill() -> bool:
     """Carry on reading unread records in the background, if there are
     any and a query is allowed now. True if reading was started."""
@@ -1142,6 +1302,8 @@ def state() -> dict:
         "system": system,
         # Records still being read in the background, or None.
         "reading": _state["reading"],
+        # The last "this just got worse" message, for the editor to show.
+        "last_alert": _state["last_alert"],
         "own_skipped": store.get("own_skipped", 0),
         # Two scores side by side, so that a long-standing system finding
         # cannot hide a new project one.

@@ -337,19 +337,39 @@ def harden(key: str, actor: str, run=None) -> dict:
             "finding": finding}
 
 
-def vulns_watch(tick_s: float = 60.0):
-    """The scan at start, then again when the package list has changed -
-    by itself never more than once an hour (vulns.AUTO_INTERVAL_S)."""
+def vulns_tick(n: int) -> bool:
+    """One look for new arrivals. True if something had changed.
+
+    Packages that arrived since the last look (a new package-log line, a
+    project lockfile that changed) are asked about straight away
+    (vulns.quick_check: only the new ones, and only when the posture
+    allows). The full scan keeps its own limit: by itself never more than
+    once an hour (vulns.AUTO_INTERVAL_S)."""
+    if packages.pending():
+        packages.resolve_pending()        # versions of earlier installs
+    changed = vulns.package_list_changed()
+    if n % 2 == 0:                        # the project's files: less often
+        changed = vulns.project_changed() or changed
+    if changed or vulns._state["quick_pending"]:
+        vulns.quick_check()
+        vulns.maybe_scan("changed")
+    if n % 12 == 0:
+        vulns.maybe_fill()                # records not read yet
+    return changed
+
+
+def vulns_watch(tick_s: float = 5.0):
+    """The scan at start, then a look for new arrivals every few seconds."""
     vulns.package_list_changed()
+    vulns.project_changed()
     vulns.scan("boot")
     vulns.maybe_fill()          # records an earlier run did not get to
+    n = 0
     while True:
         time.sleep(tick_s)
+        n += 1
         try:
-            packages.resolve_pending()
-            if vulns.package_list_changed():
-                vulns.maybe_scan("changed")
-            vulns.maybe_fill()
+            vulns_tick(n)
         except Exception:                 # the watcher must not die
             pass
 

@@ -68,7 +68,8 @@ let wantSetup = false;         // "Set up" was asked for: show the setup page
 let setupPassed = false;       // the person went on to the chat this session
 let vulnState = null;          // last /api/vulns answer, for the status bar
 let vulnAt = 0;                // when it was read
-const VULN_POLL_MS = 30000;
+const VULN_POLL_MS = 10000;
+let lastAlertId = null;        // null until the first answer: no old news
 
 // ---------------------------------------------------------------------------
 // Config
@@ -129,6 +130,22 @@ function vulnSummary(v) {
   return { text: v.chip.label || v.chip_label, lines: lines };
 }
 
+// "A package that just arrived made things worse": the router raises it,
+// and this shows it in the editor even when the side bar is closed. The
+// alert that was already there when the extension first looked is not
+// shown again. Returns the message shown, or "".
+function alertFor(v) {
+  const a = v && v.last_alert;
+  const id = a && a.id ? String(a.id) : "";
+  const first = lastAlertId === null;
+  const changed = id !== (lastAlertId || "");
+  lastAlertId = id;
+  if (first || !changed || !id) return "";
+  const text = "AI-Paladin: " + a.title + ". " + a.body;
+  vscode.window.showWarningMessage(text);
+  return text;
+}
+
 function schedule(ms) {
   if (disposed) return;
   if (timer) clearTimeout(timer);
@@ -149,6 +166,7 @@ async function tick() {
     vulnAt = Date.now();
     try {
       vulnState = await readVulns();
+      alertFor(vulnState);
     } catch (err) {
       vulnState = null;      // an older router: the posture is still shown
     }
@@ -1032,5 +1050,5 @@ module.exports = {
   _test: { locate, reviewEdit, sha256, consoleHtml, proposals, installRouter,
            startRouter, installCommand, startCommand, findRouter, startHtml,
            welcomeHtml, managedVenv, q, WELCOME_TAB, WELCOME_SUBTITLE,
-           vulnSummary },
+           vulnSummary, alertFor },
 };

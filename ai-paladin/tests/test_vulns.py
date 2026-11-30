@@ -145,7 +145,9 @@ class _Base(unittest.TestCase):
         for p in self.patches:
             p.start()
         vulns._state.update(scanning=False, last_error="", reading=None,
-                            own_skipped=0)
+                            own_skipped=0, quick_pending=False,
+                            last_alert=None)
+        vulns._project_seen.clear()
 
     def tearDown(self):
         for p in self.patches:
@@ -1017,6 +1019,181 @@ class FindingsTests(_Base):
         self.notes.clear()
         vulns.report_boot()
         self.assertEqual(self.notes[0][1], "Vulnerability scan is switched off")
+
+
+# ---------------------------------------------------------------------------
+# New arrivals: looked up at once, and said out loud
+# ---------------------------------------------------------------------------
+
+class NewArrivalTests(_Base):
+    """While someone codes with an AI, a package that just arrived is
+    looked up within seconds, and a person is told when it makes things
+    worse (Rob, 2026-11-30)."""
+
+    def setUp(self):
+        super().setUp()
+        self.events = []
+        p = mock.patch.object(vulns.bus, "emit",
+                              lambda kind, **kw: self.events.append((kind, kw)))
+        p.start()
+        self.patches.append(p)
+        self.log("old", "1.0.0")
+        self.know("old", "1.0.0", "GHSA-old", MED)            # 6.1 medium
+        vulns.scan("manual")
+        self.notes.clear()
+        self.fake.asked.clear()
+
+    def alerts(self):
+        return [kw for kind, kw in self.events if kind == "vuln_alert"]
+
+    def test_a_worse_arrival_says_the_score_before_and_after(self):
+        self.log("lodash", "4.17.20", eco="npm")
+        self.know("lodash", "4.17.20", "GHSA-lo", CRIT, eco="npm",
+                  fixed="4.17.21", aliases=["CVE-2099-0100"])
+        alert = vulns.quick_check()
+        self.assertEqual(self.fake.asked, [("npm", "lodash", "4.17.20")])
+        self.assertTrue(alert["rose"])
+        self.assertEqual((alert["was"], alert["now"]),
+                         ("6.1 medium", "9.8 critical"))
+        self.assertEqual(alert["title"], "Vulnerabilities just got worse: "
+                                         "9.8 critical, was 6.1 medium")
+        for part in ("lodash 4.17.20 just arrived", "CVE-2099-0100",
+                     "was 6.1 medium and is now 9.8 critical",
+                     "Fixed in 4.17.21", "did not block the install"):
+            self.assertIn(part, alert["body"])
+        topic, title, body, severity = self.notes[-1]
+        self.assertEqual((topic, severity), ("vulns", "critical"))
+        self.assertEqual(self.alerts()[0]["key"], alert["key"])
+        st = vulns.state()
+        self.assertEqual(st["chip"]["label"], "CVE 9.8 critical")
+        self.assertEqual(st["last_alert"]["id"], alert["id"])
+
+    def test_it_is_not_held_to_the_hourly_limit_and_asks_only_about_the_new(self):
+        store = vulns.load()
+        self.assertGreater(store["auto_at"] + store["manual_at"], 0)
+        self.log("n1", "1.0.0")
+        vulns.quick_check()
+        self.log("n2", "1.0.0")
+        vulns.quick_check()
+        self.assertEqual(self.fake.asked, [("PyPI", "n1", "1.0.0"),
+                                           ("PyPI", "n2", "1.0.0")])
+        self.assertEqual(vulns.quick_check(), {})          # nothing new
+        self.assertEqual(len(self.fake.asked), 2)
+
+    def test_a_new_high_that_is_not_the_worst_is_still_said(self):
+        self.log("worst", "1.0.0")
+        self.know("worst", "1.0.0", "GHSA-worst", CRIT)
+        vulns.quick_check()
+        self.events.clear()
+        self.log("second", "1.0.0")
+        self.know("second", "1.0.0", "GHSA-second", HIGH)
+        alert = vulns.quick_check()
+        self.assertFalse(alert["rose"])
+        self.assertIn("known high vulnerability", alert["title"])
+        self.assertIn("unchanged at 9.8 critical", alert["body"])
+        self.assertEqual(self.notes[-1][3], "warning")
+
+    def test_new_low_and_medium_findings_arrive_quietly(self):
+        self.log("quiet", "1.0.0")
+        self.know("quiet", "1.0.0", "GHSA-quiet", LOW)
+        self.log("clean", "1.0.0")
+        self.assertEqual(vulns.quick_check(), {})
+        self.assertEqual(self.alerts(), [])
+        self.assertEqual(self.notes, [])
+        self.assertEqual(len(vulns.state()["findings"]), 2)   # in the list
+
+    def test_one_alert_names_the_worst_and_counts_the_rest(self):
+        for n, v in (("a", CRIT), ("b", HIGH), ("c", HIGH)):
+            self.log(n, "1.0.0")
+            self.know(n, "1.0.0", "GHSA-" + n, v)
+        alert = vulns.quick_check()
+        self.assertEqual((alert["package"], alert["others"]), ("a", 2))
+        self.assertIn("Also new: b 1.0.0", alert["body"])
+        self.assertEqual(len(self.alerts()), 1)
+        self.assertEqual(vulns.quick_check(), {})          # said once
+        store = vulns.load()
+        store["manual_at"] = 0
+        vulns.save(store)
+        self.notes.clear()
+        vulns.scan("manual")                               # and not again
+        self.assertEqual(self.notes, [])
+
+    def test_off_grid_and_unlisted_sovereign_send_nothing_and_stay_quiet(self):
+        for posture in ("off-grid", "sovereign"):
+            with self.subTest(posture=posture):
+                self.posture = posture
+                self.log("held-" + posture, "1.0.0")
+                self.know("held-" + posture, "1.0.0", "GHSA-" + posture, CRIT)
+
+                def no_client():
+                    raise AssertionError("a client was built")
+                with mock.patch.object(vulns, "CLIENT", no_client):
+                    self.assertEqual(vulns.quick_check(), {})
+                self.assertEqual(self.fake.asked, [])
+                self.assertGreaterEqual(vulns.state()["counts"]["not_checked"], 1)
+        self.posture = "slow"                 # allowed again: now it is told
+        store = vulns.load()
+        store["manual_at"] = 0
+        vulns.save(store)
+        vulns.scan("manual")
+        self.assertEqual(vulns.state()["chip"]["label"], "CVE 9.8 critical")
+
+    def test_a_blocked_install_is_not_an_arrival(self):
+        self.log("refused", "1.0.0", outcome="blocked")
+        self.know("refused", "1.0.0", "GHSA-refused", CRIT)
+        self.assertEqual(vulns.quick_check(), {})
+        self.assertEqual(self.fake.asked, [])
+
+    def test_a_protected_name_is_not_sent_even_now(self):
+        self.log("project-falcon", "1.0.0")
+        vulns.quick_check()
+        self.assertEqual(self.fake.asked, [])
+
+    def test_a_lockfile_that_changed_is_noticed_and_looked_up(self):
+        proj = os.path.join(self.dir, "proj")
+        os.makedirs(proj)
+        lock = os.path.join(proj, "package-lock.json")
+        with open(lock, "w") as fh:
+            json.dump({"packages": {"node_modules/a": {"version": "1.0.0"}}}, fh)
+        with mock.patch.object(vulns, "PROJECT_ROOT", lambda: proj):
+            self.assertFalse(vulns.project_changed())      # first: takes note
+            self.assertFalse(vulns.project_changed())
+            vulns.quick_check()
+            self.fake.asked.clear()
+            self.know("evil-dep", "2.0.0", "GHSA-evil", CRIT, eco="npm")
+            with open(lock, "w") as fh:        # an install pulled this in
+                json.dump({"packages": {
+                    "node_modules/a": {"version": "1.0.0"},
+                    "node_modules/evil-dep": {"version": "2.0.0"}}}, fh)
+            self.assertTrue(vulns.project_changed())
+            alert = vulns.quick_check()
+        self.assertEqual(self.fake.asked, [("npm", "evil-dep", "2.0.0")])
+        self.assertTrue(alert["rose"])
+        self.assertIn("package-lock.json", alert["body"])
+
+    def test_while_a_scan_runs_the_look_is_kept_for_after(self):
+        self.log("later", "1.0.0")
+        with vulns._scan_lock:
+            self.assertEqual(vulns.quick_check(), {})
+        self.assertTrue(vulns._state["quick_pending"])
+        vulns.quick_check()
+        self.assertFalse(vulns._state["quick_pending"])
+        self.assertEqual(self.fake.asked, [("PyPI", "later", "1.0.0")])
+
+    def test_the_watcher_looks_when_something_arrived(self):
+        from ai_paladin.server import app
+        calls = []
+        with mock.patch.object(vulns, "quick_check", lambda: calls.append("q")), \
+                mock.patch.object(vulns, "maybe_scan", lambda r: calls.append("s")), \
+                mock.patch.object(vulns, "maybe_fill", lambda: calls.append("f")):
+            vulns.package_list_changed()
+            self.assertFalse(app.vulns_tick(1))
+            self.assertEqual(calls, [])
+            self.log("x", "1.0.0")
+            self.assertTrue(app.vulns_tick(3))
+            self.assertEqual(calls, ["q", "s"])
+            app.vulns_tick(12)
+            self.assertEqual(calls[-1], "f")
 
 
 # ---------------------------------------------------------------------------

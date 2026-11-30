@@ -144,6 +144,22 @@ records it and tells you.**
 - Stored records keep only the entries for this machine's release, and the
   panel reads the results file once per change, not on every refresh.
 
+**New arrivals are looked up at once, and you are told when it gets worse**
+
+- Within seconds of a package arriving through AI work (a new package-log
+  line, or a project lockfile changing), the router asks about the new
+  versions only. Not held to the once-an-hour limit, since only the new
+  names are sent; the posture rule still decides whether anything is.
+- **"Vulnerabilities just got worse: 9.8 critical, was 6.1 medium"** when
+  the project's worst known score rises, naming the package and its fix;
+  and a message for any other new high or critical. As a card in the
+  chat, a pulse on the chip, a notification, and a warning in VS Code.
+- The top bar shows the project summary only; the system summary is in
+  the Vulnerabilities panel. The chip leads with the highest score and
+  names unscored findings beside it (`CVE 10.0 critical (+2 unscored
+  known)`); the system summary leads with the worst known finding even
+  when it has no fix (`system 10.0 critical, no fix yet · 1 fixable`).
+
 **Dashboard: the Vulnerabilities panel (new)**
 
 - **A chip in the top bar** beside the posture: the highest score among

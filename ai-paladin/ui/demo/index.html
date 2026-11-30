@@ -142,6 +142,16 @@
          color:var(--muted)}
   .vchip:hover{color:var(--ink)}
   .vchip,.vchip .vc{white-space:nowrap}
+  /* a new arrival made things worse: the chip pulses for a short while */
+  .vchip.pulse{border-color:var(--crit);animation:vpulse 1.1s ease-in-out 12}
+  @keyframes vpulse{0%,100%{box-shadow:0 0 0 0 rgba(239,68,68,.0)}
+                    50%{box-shadow:0 0 0 6px rgba(239,68,68,.35)}}
+  @media (prefers-reduced-motion: reduce){ .vchip.pulse{animation:none} }
+  .valert{border:1px solid #5b1f1f;background:#1a0f0f;border-radius:10px;padding:11px 13px;margin:9px 0}
+  .valert.warn{border-color:#4b3a12;background:#1a1408}
+  .valert b{color:#fecaca} .valert.warn b{color:#fcd34d}
+  .valert .rr{font-size:12px;color:var(--muted);line-height:1.5;margin-top:4px}
+  .valert .row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
   .vchip .vc{display:inline-flex;align-items:center;gap:6px;color:var(--bc,var(--muted))}
   .vchip .vc i{width:8px;height:8px;border-radius:2px;background:var(--bc,var(--b-none));flex:none}
   .vchip .vc.stale{text-decoration:underline dotted}
@@ -1303,6 +1313,7 @@ function handle(e){
     streamEl.parentNode.insertBefore(line, streamEl);
   }
   else if(e.kind === "pull"){ onPull(e); }
+  else if(e.kind === "vuln_alert"){ onVulnAlert(e); }
   else if(e.kind === "edit"){ onEdit(e); }
   else if(e.kind === "edit_rejected"){
     add("agent", `<div class="edit bad"><div class="ehd"><b>${esc(e.path)}</b>
@@ -2136,6 +2147,23 @@ function renderPackageLog(p){
       <b style="color:var(--ink)">${esc(r.name||"")}</b> ${esc(r.version || (r.spec ? r.spec : "no version in the command"))}${
       r.resolved ? " (read back from disk)" : ""}${esc(check)} <span style="color:var(--dim)">${esc(r.via||"")}</span></div>`;
   }).join("") : '<div class="empty">Nothing logged yet</div>';
+}
+
+/* A package that just arrived made things worse (or is high or critical).
+   Said where the person is working: a card in the chat, and the chip
+   pulses. The router has already written it to the notifications. */
+function onVulnAlert(e){
+  const el = add("system", `<div class="valert${e.band === "critical" || e.rose ? "" : " warn"}">
+    <b>${esc(e.title)}</b>
+    <div class="rr">${esc(e.body)}</div>
+    <div class="row"><button class="dl" data-go="explore">Explore</button>
+      <button class="dl" data-go="harden">Suggest hardening</button></div></div>`);
+  el.querySelector('[data-go="explore"]').onclick = () => exploreFinding([e.key]);
+  el.querySelector('[data-go="harden"]').onclick = () => hardenFinding(e.key);
+  const chip = $("#cveChip");
+  chip.classList.remove("pulse"); void chip.offsetWidth; chip.classList.add("pulse");
+  setTimeout(() => chip.classList.remove("pulse"), 14000);
+  pollVulns(true);
 }
 
 function vdOpen(title, html){

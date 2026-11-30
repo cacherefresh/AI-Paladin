@@ -310,6 +310,13 @@ When it says no, no request is built. A package whose name matches a
 protected keyword is never sent. A scope that is off is not read. If Rob
 changes the rule, that function and its tests change.
 
+**Two paces of lookup.** The full scan by itself runs at most once an hour
+(system packages less often). A package that has just arrived is asked
+about within seconds by `vulns.quick_check()`, which may send only
+versions it has no stored answer for. Do not use it to refresh what is
+already known, and do not route the full inventory through it: that is
+what the hourly limit is for.
+
 **What is sent is names, versions and the ecosystem or release.** Nothing
 else may be added to a query: no paths, no file contents, no project name.
 The README carries the note on what the scan sends and when it sends

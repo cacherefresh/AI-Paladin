@@ -286,6 +286,14 @@ class DashboardTests(unittest.TestCase):
         self.assertIn('id="vSum"', panel)
         self.assertIn("chipPart(v.system.chip)", self.html)
 
+    def test_a_just_got_worse_alert_reaches_the_chat_and_the_chip(self):
+        self.assertIn('e.kind === "vuln_alert"', self.html)
+        self.assertIn("function onVulnAlert", self.html)
+        self.assertIn('chip.classList.add("pulse")', self.html)
+        # the pulse is switched off for anyone who asks for less motion
+        self.assertRegex(" ".join(self.html.split()),
+                         r"prefers-reduced-motion: reduce\)\{ \.vchip\.pulse\{animation:none\}")
+
     def test_the_side_bar_shows_the_chip_only(self):
         self.assertIn('if(EMBED){ $("#vulBtn").style.display = "none"; }',
                       self.html)
