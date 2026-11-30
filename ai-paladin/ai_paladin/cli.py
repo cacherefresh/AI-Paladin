@@ -41,15 +41,40 @@ import sys
 from ai_paladin import __version__, installs
 
 
+HELP_EPILOG = """\
+commands:
+  ai-paladin --version        print the version (ai-paladin %s)
+  ai-paladin --help           this help
+  ai-paladin-hook --status    where the Claude Code hook is installed, and
+                              any paused sessions
+  ai-paladin doctor           this machine's CPU, RAM, GPU and disk, whether
+                              Ollama is installed and answering, and the
+                              model each bot would use
+  ai-paladin setup --dry-run  show what setup would do; downloads nothing
+  ai-paladin setup            the same, for real: say yes to each step. It
+                              installs Ollama in your home folder without
+                              sudo, then the recommended models. With a
+                              screen it opens the setup window; add
+                              --terminal to answer in the terminal instead
+  ai-paladin                  start the router
+
+other commands:
+  ai-paladin models           list the catalog and what is installed
+  ai-paladin models add       add your own model
+  ai-paladin uninstall        run this first, then 'pip uninstall ai-paladin'.
+                              It removes the hooks AI-Paladin added outside
+                              Python, and only those; a plain pip uninstall
+                              leaves them behind.
+""" % __version__
+
+
 def _parse(argv):
     ap = argparse.ArgumentParser(
         prog="ai-paladin",
         description="ℂacheℝefresh's AI-Paladin router: keeps protected work "
-                    "on-prem, enforced by the router rather than by a prompt.",
-        epilog="To remove AI-Paladin: run 'ai-paladin uninstall' first (it "
-               "removes the hooks AI-Paladin added outside Python, and only "
-               "those), then 'pip uninstall ai-paladin'. A plain pip "
-               "uninstall leaves the hooks behind.")
+                    "on-prem,\nenforced by the router rather than by a prompt.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=HELP_EPILOG)
     ap.add_argument("--demo", action="store_true",
                     help="use the repo's config/ and logs/ folders "
                          "(the demo overlay and in-repo audit logs)")
