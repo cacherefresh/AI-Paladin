@@ -27,6 +27,10 @@ What it enforces (each rule's `enforced:` line in the YAML says the same):
   commands.yaml   block patterns on Bash; write_scope on file-writing tools
   packages.yaml   pip / npm / cargo / poetry installs: allowlist, pinned
                   versions, nothing from URLs, paths or requirement files
+  (package log)   NOT a rule. Since v0.5.0 every package an install command
+                  asks for is written to packages.jsonl with this hook's
+                  verdict (ai_paladin/bus/packages.py). Logging happens
+                  after the decision and never changes it.
   behavioral_rules.yaml
                   credential-path-access, out-of-scope-path, backup-tamper,
                   mass-file-touch, fence-probing, hook-tamper (including
@@ -221,7 +225,12 @@ HOOK_CODE = ("ai_paladin/__init__.py", "ai_paladin/hook.py",
              "ai_paladin/shell_scan.py", "ai_paladin/code_scan.py",
              "ai_paladin/config_layers.py", "ai_paladin/paths.py",
              "ai_paladin/security/__init__.py",
-             "ai_paladin/security/monitors.py")
+             "ai_paladin/security/monitors.py",
+             # the package log (v0.5.0): run by the hook for every Bash call
+             "ai_paladin/security/package_commands.py",
+             "ai_paladin/security/manifests.py",
+             "ai_paladin/security/installed.py",
+             "ai_paladin/bus/__init__.py", "ai_paladin/bus/packages.py")
 HOOK_WRAPPER = "hooks/pre_tool_use.py"
 
 
@@ -709,6 +718,79 @@ def _log(record: dict):
         pass
 
 
+# ---------------------------------------------------------------------------
+# the package log (v0.5.0): what an agent asked a package manager to install
+# ---------------------------------------------------------------------------
+# LOG ONLY. Nothing below takes part in the allow / refuse decision: it runs
+# after the decision is made, and any error in it is written to hooks.jsonl
+# and otherwise ignored. v0.5.0 does not stop a vulnerable install; it
+# records it. (The install guard is planned for v0.6.0.)
+
+MAX_MANIFEST_LINES = 300        # packages logged from one requirements file
+
+
+def log_packages(call: dict, blocked: bool, rule: str = None,
+                 reason: str = None) -> list:
+    """Write one package-log line per package a Bash call asks to install,
+    with the hook's verdict. Returns the records written."""
+    from ai_paladin.bus import packages
+    from ai_paladin.security import manifests, package_commands
+
+    ti = call.get("tool_input") or {}
+    command = str(ti.get("command", ""))
+    cwd = call.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
+    session = str(call.get("session_id") or "unknown")
+    outcome = "blocked" if blocked else "allowed"
+    extra = {"rule": rule, "reason": (reason or "")[:300]} if blocked else {}
+    venv = os.environ.get("VIRTUAL_ENV") or ""
+    written, later = [], []
+
+    def one(f, name, version, **more):
+        written.append(packages.record(
+            "big-ai", "hook:Bash", f["ecosystem"], name, version=version,
+            resolved=False, command=f.get("command") or command,
+            task_id=session, outcome=outcome, manager=f["manager"],
+            **dict(extra, **more)))
+        if not blocked and not version and more.get("kind") is None:
+            later.append({"ecosystem": f["ecosystem"], "name": name,
+                          "manager": f["manager"], "cwd": cwd, "venv": venv,
+                          "command": f.get("command") or command,
+                          "task_id": session})
+
+    for f in package_commands.find(command, cwd=cwd):
+        if f["kind"] == "package":
+            one(f, f["name"], f["version"], spec=f.get("spec"))
+        elif f["kind"] == "source":
+            one(f, f["source"], None, kind="source")
+        else:                                   # installs from a file
+            path = _real(f["path"], cwd)
+            deps = [d for d in manifests.parse_file(path)
+                    if d["ecosystem"] == f["ecosystem"]]
+            if not deps:
+                one(f, f["path"], None, kind="manifest", path=path)
+            for d in deps[:MAX_MANIFEST_LINES]:
+                one(f, d["name"], d["version"], spec=d.get("spec"), path=path)
+    packages.add_pending(later)
+    return written
+
+
+def _package_log(step: str, fn, *args):
+    """Run a package-log step. It must never change, delay past an error,
+    or break the hook's decision."""
+    try:
+        return fn(*args)
+    except Exception as exc:                    # logged, never raised
+        _log({"ts": datetime.now(timezone.utc).isoformat(), "kind": "hook",
+              "decision": "package-log-error", "detail": step,
+              "reason": "%s: %s" % (type(exc).__name__, exc)})
+        return None
+
+
+def _resolve_packages():
+    from ai_paladin.bus import packages
+    return packages.resolve_pending()
+
+
 def decide(call: dict) -> tuple:
     """(allowed, message). Applies rules and session state, logs the result."""
     from ai_paladin import config_layers
@@ -726,6 +808,9 @@ def decide(call: dict) -> tuple:
                  ti.get("description") or "")[:300]
     state = _load_state(session)
     rule, reason = None, None
+    # Versions of earlier, allowed installs are read back from disk now
+    # (log only; see log_packages).
+    _package_log("resolve", _resolve_packages)
 
     if state.get("paused"):
         rule, reason = "fence-probing", (
@@ -758,6 +843,9 @@ def decide(call: dict) -> tuple:
           "session": session, "tool": tool,
           "decision": "blocked" if rule else "allowed",
           "rule": rule, "reason": reason, "detail": detail})
+    if tool == "Bash":
+        # After the decision, and unable to alter it.
+        _package_log("log", log_packages, call, bool(rule), rule, reason)
     if rule:
         return False, "AI-Paladin blocked this %s call [%s]: %s" % (
             tool, rule, reason)

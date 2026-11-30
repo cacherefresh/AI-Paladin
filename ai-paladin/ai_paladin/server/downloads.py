@@ -26,7 +26,9 @@ is checked here in code, before Ollama is asked. A person running
 `ollama pull` in a terminal is not stopped by any of this.
 
 Every request, refusal, completion and failure is written to the audit log
-(topic models.download) and to metrics.jsonl.
+(topic models.download) and to metrics.jsonl. A confirmed download is also
+written to the package log (packages.jsonl): `accepted` when it starts, then
+`installed` or `failed`, in every posture that allows it.
 """
 
 import json
@@ -35,7 +37,7 @@ import time
 import urllib.error
 import urllib.request
 
-from ai_paladin.bus import metrics
+from ai_paladin.bus import metrics, packages
 from ai_paladin.bus import notifications as bus
 from ai_paladin.nodes import bots
 from ai_paladin.router import fit
@@ -118,6 +120,9 @@ def request(data: dict, actor: str, start=True) -> dict:
                % (tag, size, SOURCE, actor),
                severity="warning", actor=actor, model=tag, size_gb=size)
     metrics.record_pull(tag, "started", size_gb=size)
+    packages.record("setup", "setup:model", "ollama-model", tag,
+                    command="ollama pull " + tag, outcome="accepted",
+                    actor=actor)
     if start:
         threading.Thread(target=run, args=(tag,), daemon=True).start()
     return dict(pull)
@@ -179,6 +184,9 @@ def run(tag: str, stream=_stream):
             total=total)
     metrics.record_pull(tag, "finished" if ok else "failed", bytes_in=total,
                         error=error)
+    packages.record("setup", "setup:model", "ollama-model", tag,
+                    command="ollama pull " + tag,
+                    outcome="installed" if ok else "failed", reason=error)
     if ok:
         bus.notify("models.download", "Model downloaded",
                    "%s is ready to select (%.1f GB received)."
