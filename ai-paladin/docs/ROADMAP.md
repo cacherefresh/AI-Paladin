@@ -826,6 +826,22 @@ first:
 - **`policy.local.yaml` narrows, never widens.** One machine's stricter
   settings, kept out of git. Enforced in code: a key that would widen stops
   the router from starting.
+- **Setup and model downloads under sovereign (decision, Rob, 2026-11-30:
+  "The setup should not block things.").** Sovereign does **not** refuse
+  `ai-paladin setup`, the setup window's Ollama install, or a confirmed
+  model download. Off-grid still refuses all of them (loopback only,
+  unchanged). Every such download is still confirmed one at a time,
+  audited, written to the package log and scanned (section 10, log-only;
+  nothing is blocked for a known vulnerability in v0.5.0).
+  **Not built yet:** the code on this branch still refuses them under
+  sovereign. That is task S1 in section 10's v0.5.0 todo list. Note for
+  whoever builds it: the setup window runs inside the router process, so
+  under an armed sovereign the egress guard still limits the router's own
+  Ollama archive download to hosts on `internet_access.allow_domains`; a
+  model pull is made by the local Ollama, outside that guard. Say so in the
+  docs rather than widening the guard. The hook's refusal of an *agent*
+  running `ai-paladin setup` or `ollama pull` is a separate rule
+  (`AGENTS.md`) and stays.
 
 Honest limit, unchanged: both scopes are process-level. A listed name is
 resolved by the system resolver, so the list bounds which names this
@@ -914,10 +930,22 @@ v0.6.0 do not foreclose it.
 
 ## 10. Package log and vulnerability panel
 
-**Planned, not built (requested by Rob, 2026-11-29). Two releases, after
-v0.4.0 is merged: v0.5.0 logs and scans; v0.6.0 adds blocking.** Branch
-`feature/package-log-and-cve-panel` carries this plan only. Nothing below
-exists yet.
+**Planned, not built (requested by Rob, 2026-11-29). Two releases:
+v0.5.0 logs and scans; v0.6.0 adds blocking.** Nothing below exists yet.
+
+**Part of v0.5.0 (decision, Rob, 2026-11-30).** The plan from
+`feature/package-log-and-cve-panel` is merged into
+`feature/v0.5.0-off-grid-posture` (PR #26), and the v0.5.0 todo list below
+is built on that branch, beside the off-grid and sovereign postures. The
+v0.6.0 install guard stays out of it.
+
+**Posture names.** This section was first written on 2026-11-29, when
+`sovereign` still meant the sealed posture. Since v0.5.0 that posture is
+`off-grid`, and `sovereign` means BIG-AI blocked with the web limited to
+`internet_access.allow_domains` (see "Postures and the trusted network"
+above). The text below uses the v0.5.0 names. What the scan may send in
+each posture was decided again by Rob on 2026-11-30: see "What the scan
+sends, by posture".
 
 ### Split across two releases
 
@@ -928,7 +956,8 @@ built to the guidance already given for it.
 | | v0.5.0 | v0.6.0 |
 |---|---|---|
 | Package log (`packages.jsonl`) | yes | |
-| Scan, with a switch per scope; nothing sent when sovereign | yes | |
+| Sovereign stops refusing `ai-paladin setup` and model downloads (task S1) | yes | |
+| Scan, with a switch per scope; nothing sent when off-grid, nor when sovereign unless `api.osv.dev` is allowed | yes | |
 | System packages logged and scanned | yes | |
 | Top-bar chip, Vulnerabilities panel, links | yes | |
 | Explore solutions, Suggest hardening | yes | |
@@ -971,9 +1000,10 @@ Stated first, because this feature is easy to overstate:
   package versions it is given. No match means "no known vulnerability on
   record", not "safe". It does not find flaws in your own code.
 - **Scanning sends package names and versions to an outside service**
-  (OSV.dev) unless an offline database is used. That is egress, so it is
-  refused in the sovereign posture, and names matching a protected keyword
-  are never sent.
+  (OSV.dev). That is egress, so nothing is sent in the off-grid posture,
+  and in sovereign only when `api.osv.dev` is on
+  `internet_access.allow_domains`. Names matching a protected keyword are
+  never sent in any posture.
 - **In v0.5.0 nothing is blocked.** An install of a known-vulnerable
   version is logged and raises a warning; it still happens.
 - **From v0.6.0 the install guard blocks on the route AI-Paladin controls,
@@ -1029,31 +1059,60 @@ Switching a scope off is audited; it reduces what is known rather than
 what is protected, so it needs no confirmation, but the panel and the
 start-up report say which scopes are off.
 
-**Nothing leaves in the sovereign posture (decision, Rob, 2026-11-29).**
-When the sovereign posture is armed or pinned, the vulnerability scan
-sends nothing to anyone: no package names, no versions, no query of any
-kind, for every scope. This is checked in code before a query is built,
-and the egress guard would refuse the connection in any case. In that
-posture:
+**What the scan sends, by posture (decision, Rob, 2026-11-30).** Rob's
+words: "Nothing should go to osv in off-grid mode." This replaces the
+2026-11-29 rule "nothing is sent when sovereign", which was written when
+`sovereign` meant what `off-grid` means now.
+
+| Posture | OSV.dev query | What is shown |
+|---|---|---|
+| `off-grid` | **never**, for every scope | stored results, marked "off-grid: not refreshed" |
+| `sovereign`, `api.osv.dev` **not** on `internet_access.allow_domains` | **never** (same as off-grid) | stored results, marked "sovereign: not refreshed; add api.osv.dev to allow_domains to refresh" |
+| `sovereign`, `api.osv.dev` on `internet_access.allow_domains` | yes, as in the postures below | fresh results |
+| `slow`, `fast`, `superfast` | yes (when the scan and the scope are on) | fresh results |
+
+The allowlist test uses the same host matching as the egress guard
+(`postures.host_on`, so a listed parent domain such as `osv.dev` counts),
+and the list after `policy.local.yaml` has narrowed it. Under an armed
+sovereign the egress guard would refuse an unlisted host anyway; the check
+in code comes first so that no query is even built.
+
+**One switch point (build it this way).** The rule lives in a single,
+clearly named function, for example `osv_query_allowed(mode, allow_domains)
+-> (bool, reason)` in `server/vulns.py`, with the table above as its
+docstring. Every OSV call (scan, the hook's log-only lookup, Scan now, the
+system scan) asks it first, and nothing else decides it. If Rob changes the
+rule later, that one function and its tests change. Tests: off-grid sends
+nothing; sovereign without `api.osv.dev` sends nothing; sovereign with it
+queries (OSV mocked); slow, fast and superfast query; in every "nothing"
+case no request object is built and the stored results are served marked
+stale.
+
+When no query is allowed:
 
 - the panel shows the last results it has, with their date, and says
-  "sovereign: not refreshed";
+  which posture stopped the refresh;
 - the top-bar chip shows the last known score marked as stale, or
   `CVE not scanned` if there has never been a scan;
-- the install guard answers from what is already stored and never looks
-  anything up (what it does with a version it has no record for is
-  question 9);
+- the hook's log-only check (todo 8a) answers from what is already stored
+  and never looks anything up; a version with no record is logged as
+  `not checked`;
 - "Explore solutions" and "Suggest hardening" still work, from stored
   records and the on-prem model, which is on this machine.
 
 The scope of that promise, to be stated wherever it is described: it
 covers what AI-Paladin's router sends. An AI agent's own `pip install` or
 `apt install` reaches the internet from outside the router's process; in
-the sovereign posture that is the host firewall's job (section 5).
+the off-grid and sovereign postures that is the host firewall's job
+(section 5).
 
 A team that never wants names sent, in any posture, switches the scan off
-(`vulnerability_scan.enabled: false`, lockable in `policy.yaml`). The
-offline database (question 4) is how such a node would still get results.
+(`vulnerability_scan.enabled: false`, lockable in `policy.yaml`).
+
+**Offline vulnerability database: deferred.** Importing an OSV export by
+hand, so an off-grid node still gets results, is **not in v0.5.0**. The
+working answer is a later release; Rob has not confirmed it yet
+(question 4).
 
 **README note (required, lands with the feature in todo step 14).** The
 README section on the scan must carry this, in these or equivalent words:
@@ -1064,17 +1123,20 @@ README section on the scan must carry this, in these or equivalent words:
 > else: no file contents, no paths, no project name, and no package whose
 > name matches a protected keyword. It is on by default and each scope
 > (package log, project folder, AI-Paladin's own environment, system
-> packages) has its own switch. **In the sovereign posture it sends
-> nothing to anyone**, and shows the last results it has, marked as not
-> refreshed. To never send anything, switch the scan off in Settings or
-> set `vulnerability_scan.enabled: false` in `policy.yaml`.
+> packages) has its own switch. **In the off-grid posture it sends
+> nothing to anyone. In the sovereign posture it sends nothing unless
+> `api.osv.dev` is on `internet_access.allow_domains`.** When it sends
+> nothing, it shows the last results it has, marked as not refreshed. To
+> never send anything, switch the scan off in Settings or set
+> `vulnerability_scan.enabled: false` in `policy.yaml`.
 
 **The switch.** `vulnerability_scan` in `router/policy.yaml`: `enabled:
 true` by default, `source: osv`, `lock: false`. A dashboard toggle changes
 it for this machine. It is not a protection gate (switching it off loses
 information, it does not let data out), so no confirmation; the change is
-audited. Sealed posture: no query is sent, the panel shows the last result
-with its date and says why it is not fresh.
+audited. When the posture allows no query (off-grid, or sovereign without
+`api.osv.dev` listed), the panel shows the last result with its date and
+says why it is not fresh.
 
 **Install guard - v0.6.0 (decision, Rob, 2026-11-29: a toggle, default
 block; not in v0.5.0, which logs only).**
@@ -1093,7 +1155,8 @@ dependency change:
    whatever the mode.
 2. The hook asks the router (loopback) what is known about that name and
    version. The router answers from `vulns.json`, querying OSV.dev for a
-   version it has not seen (short timeout; no query when sealed).
+   version it has not seen (short timeout; no query when `osv_query_allowed()`
+   says no).
 3. The highest score found is compared with `max_allowed`. At or below it:
    allowed, logged with the score. Above it: in `block` mode the command
    is refused with the CVE, the score and the fixed version in the reason;
@@ -1273,14 +1336,42 @@ are text. Nothing is run. Labelled as advice.
 
 ### Todo list - v0.5.0: log, scan, show
 
-Each step is one commit with its tests. Steps marked **(gate)** change a
-gate file or the hook and need Rob's review. Nothing in this list blocks
-an install.
+Built on `feature/v0.5.0-off-grid-posture` (PR #26, base `development`,
+label `v0.5.0 release target`). Each step is one commit with its tests.
+Steps marked **(gate)** change a gate file or the hook and need Rob's
+review. Nothing in this list blocks an install.
 
-- [ ] 0. **Before any code: ask Rob the tabled v0.5.0 question again**
-      (question 4, the offline database; see the end of this section).
-      Rob tabled it on 2026-11-29 to finish v0.4.0 first. Do not treat the
-      working answer as his decision.
+Rules for whoever builds it (from `AGENTS.md`): new settings in
+`router/policy.yaml` are added as features, never by weakening an existing
+gate, and never edited to make a test pass; `security/policies/` is not
+loosened. Tests never reach the real network: OSV.dev, package managers and
+Ollama are stood in for. No real hosts, addresses or machine names in code,
+tests, docs or commit messages: placeholders only (RFC 5737 addresses,
+`.example.lan`, `example.com`). Run the full test suite before each push.
+
+- [x] 0. Question 4 (offline database) asked again when v0.5.0 started:
+      still **deferred to a later release**, and **not yet confirmed by
+      Rob** (2026-11-30). Not built in v0.5.0; do not treat the working
+      answer as his decision.
+- [ ] S1. **Sovereign stops refusing setup and model downloads (decision,
+      Rob, 2026-11-30, "The setup should not block things.").** Today the
+      code on this branch refuses them under sovereign as under off-grid:
+      `server/downloads.py` (`request`, the `egress_guard.is_armed()`
+      check), `server/setup_flow.py` (`sealed()`), and
+      `setup_cmd.sealed_by_policy()` (uses `postures.blocks_bigai`).
+      Change them so that only off-grid (sealed, armed or pinned) refuses;
+      sovereign allows, with the same per-download confirmation, audit and
+      package-log line (step 5). Update the docstrings, the tests in
+      `tests/test_downloads.py`, `tests/test_setup_ollama.py`,
+      `tests/test_setup_window.py` and `tests/test_postures.py` (add: a
+      sovereign-pinned and a sovereign-armed node may download; off-grid
+      still may not), `AGENTS.md` ("never while the off-grid or sovereign
+      posture is armed" becomes off-grid only), README, CHANGELOG and the
+      dashboard / setup-window text. State the limit: under an armed
+      sovereign the router's own Ollama archive download still passes the
+      egress guard's allowlist; do not widen the guard. Keep the hook's
+      refusal of an agent running `ai-paladin setup` or `ollama pull`.
+      Do not touch the named-command tool roadmap item.
 - [ ] 1. `bus/packages.py`: the `packages.jsonl` writer and reader, the
       record format above, log rotation in line with the other logs.
       `/api/metrics` lists the file.
@@ -1298,19 +1389,23 @@ an install.
 - [ ] 4. Manifest diffing in `nodes/edits.py`: dependency changes in a
       proposed edit are logged at proposal and at acceptance.
 - [ ] 5. Setup downloads (Ollama, models) written to the package log as
-      well as the audit log.
+      well as the audit log, in every posture that allows them (after S1,
+      sovereign included), and scanned like any other entry (log-only).
 - [ ] 6. **(gate)** `vulnerability_scan` in `router/policy.yaml` and the
       notification topic `vulns`; the per-machine override in
       `local_models.yaml` or its own settings file.
 - [ ] 7. `server/vulns.py`: inventory (log, project manifests, own
       environment), the OSV batch query, `vulns.json`, the hourly limit,
-      refusal when sealed, protected-keyword names withheld, CVSS score and
-      band, "unscored". Tests stand in for the network.
+      the posture rule in one function, `osv_query_allowed()` (see "What
+      the scan sends, by posture"), protected-keyword names withheld, CVSS
+      score and band, "unscored". Tests stand in for the network.
 - [ ] 7a. Scope switches (`scopes.package_log`, `scopes.project`,
       `scopes.own_environment`): an off scope is not read and not sent;
-      the panel and start-up report list which are off. A test that, with
-      the sovereign posture armed, no query is built for any scope and the
-      stored results are served marked stale.
+      the panel and start-up report list which are off. Posture tests:
+      with off-grid armed, and with sovereign armed and `api.osv.dev` not
+      on `allow_domains`, no query is built for any scope and the stored
+      results are served marked stale; with sovereign and `api.osv.dev`
+      listed, and in slow, fast and superfast, the (mocked) query is made.
 - [ ] 8. Accepting a finding: `POST /api/vulns/accept` with a reason,
       audited, reported at start-up; undo.
 - [ ] 8a. **(gate)** Log-only check in the hook: for each package in an
@@ -1349,7 +1444,8 @@ an install.
 - [ ] 13f. Suggest hardening for system packages: the administrator's
       command as text with Copy; reboot and subscription notes.
 - [ ] 14. Docs: README (including the required note on what the scan
-      sends and that it sends nothing in the sovereign posture), AGENTS.md (what the log covers and does not; scan
+      sends, that it sends nothing in the off-grid posture, and nothing in
+      sovereign unless `api.osv.dev` is allowed), AGENTS.md (what the log covers and does not; scan
       is egress; advice is advice), manual slides, CHANGELOG, HANDOFF.
       The docs say that v0.5.0 logs vulnerable installs and does not
       block them.
@@ -1408,25 +1504,30 @@ not, and the same again for system packages.
 ### Open questions for Rob
 
 **Tabled (Rob, 2026-11-29).** The undecided questions below (4, and 8 to
-10) are set aside until work on each release begins, so v0.4.0 can be
+10; 4 was raised again on 2026-11-30 and is still deferred) are set aside until work on each release begins, so v0.4.0 can be
 finished first. They are to be **asked again at that point**: question 4
 when v0.5.0 starts, questions 8 to 10 when v0.6.0 starts. That is step 0
 of each todo list. The working answers are recommendations to bring to
 that conversation, not decisions.
 
-**For v0.5.0.** All decided except question 4, which is tabled.
+**For v0.5.0.** All decided. Question 4 was raised again on 2026-11-30
+and stays deferred to a later release, not yet confirmed by Rob.
 
 1. **What to scan by default. Decided (Rob, 2026-11-29):** all three
    project scopes - the package log, the registered project folder, and
    AI-Paladin's own environment - each on by default and each with its
    own switch. System packages are a fourth scope with its own switch.
-2. **Sending names to OSV.dev. Decided (Rob, 2026-11-29):** on by default,
-   switchable off, and in the sovereign posture nothing is sent anywhere.
-   See "Nothing leaves in the sovereign posture" above.
+2. **Sending names to OSV.dev. Decided (Rob, 2026-11-29), posture rule
+   decided again (Rob, 2026-11-30):** on by default, switchable off.
+   Off-grid sends nothing; sovereign sends only when `api.osv.dev` is on
+   `internet_access.allow_domains`; slow, fast and superfast query
+   normally. See "What the scan sends, by posture" above.
 3. **Blocking installs. Decided (Rob, 2026-11-29):** log only in v0.5.0;
    the install guard is v0.6.0.
-4. **Offline database** for sovereign nodes (import an OSV export by
-   hand). **Tabled; re-ask when v0.5.0 starts.** Working answer: a follow-up, not in v0.5.0.
+4. **Offline database** for off-grid nodes (import an OSV export by
+   hand). **Deferred to a later release; not in v0.5.0** (raised again
+   2026-11-30; the deferral is the working answer and Rob has not
+   confirmed it yet).
 5. **`fixable_only` for system packages. Decided (Rob, 2026-11-29):** on. Most
    machines carry dozens of system CVEs the distribution has not fixed or
    has judged minor; counting them would leave the chip red with nothing
@@ -1434,7 +1535,7 @@ that conversation, not decisions.
 6. **The top-bar chip with two scopes. Decided (Rob, 2026-11-29):** both
    (`CVE 9.1 critical · system 7.8 high`).
 7. **Sending the whole system package list to OSV.dev. Decided (Rob,
-   2026-11-29):** on by default as with project packages, refused when sealed, with its
+   2026-11-29):** on by default as with project packages, under the same posture rule as question 2, with its
    own switch so a team can scan projects but not the system.
 
 **For v0.6.0 (the install guard).** Decided: a toggle, default block, a

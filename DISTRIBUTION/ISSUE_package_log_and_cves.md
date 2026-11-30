@@ -8,13 +8,16 @@ vulnerabilities, show the highest open CVSS score in the dashboard's top
 bar, and offer **Explore solutions** and **Suggest hardening** for the
 worst finding. Then, in a second release, block known-vulnerable installs.
 
-Two releases, after v0.4.0 is merged. Full design and limits:
-`ai-paladin/docs/ROADMAP.md`, section 10, on branch
-`feature/package-log-and-cve-panel`.
+Two releases. Full design and limits: `ai-paladin/docs/ROADMAP.md`,
+section 10. **v0.5.0 is built on `feature/v0.5.0-off-grid-posture`
+(PR #26)**, where this plan was merged on 2026-11-30 at Rob's request.
+Section 10 was first written when `sovereign` meant the sealed posture;
+since v0.5.0 that is `off-grid`, and the text uses the new names.
 
 | | v0.5.0 | v0.6.0 |
 |---|---|---|
 | Package log, scan, panel, top-bar chip, Explore solutions, Suggest hardening | yes | |
+| Sovereign no longer refuses `ai-paladin setup` or model downloads (logged and scanned) | yes (task S1) | |
 | System packages logged and scanned | yes | |
 | A known-vulnerable install by an AI agent | logged with its score, warning raised, **not blocked** | blocked by default |
 | Install guard: block / log-only toggle, severity drop-down, colours | | yes |
@@ -31,9 +34,19 @@ Two releases, after v0.4.0 is merged. Full design and limits:
   switch and each on by default: the package log, the project folder,
   AI-Paladin's own environment, system packages. Queries OSV.dev; runs at
   start, on change and on a Scan now button, not as a live feed.
-- **Sovereign posture: nothing is sent to anyone.** Stored results are
-  shown, marked as not refreshed. The README must say what is sent and
-  when nothing is.
+- **What is sent, by posture (Rob, 2026-11-30).** Off-grid: nothing is
+  sent to OSV.dev. Sovereign: nothing, unless `api.osv.dev` is on
+  `internet_access.allow_domains`. Slow, fast, superfast: queried as
+  normal. When nothing is sent, stored results are shown, marked as not
+  refreshed. The rule lives in one function (`osv_query_allowed()` in
+  `server/vulns.py`) so it can be changed in one place. The README must say
+  what is sent and when nothing is.
+- **Setup under sovereign (Rob, 2026-11-30: "The setup should not block
+  things.").** Sovereign does not refuse `ai-paladin setup` or a confirmed
+  model download; off-grid still refuses them (loopback only, unchanged).
+  They are still confirmed one at a time, audited, logged in
+  `packages.jsonl` and scanned (log-only). The code still refuses them
+  under sovereign today: task S1.
 - **Top bar**: project and system scores side by side, for example
   `CVE 9.1 critical · system 7.8 high`. Fix or accept the 9 and it shows
   the next one down. System findings count only when the distribution has
@@ -79,6 +92,15 @@ Two releases, after v0.4.0 is merged. Full design and limits:
 
 ## Tasks - v0.5.0
 
+Built on `feature/v0.5.0-off-grid-posture`. Step-by-step detail, files and
+tests for each task: ROADMAP section 10, "Todo list - v0.5.0". Nothing in
+v0.5.0 blocks an install.
+
+- [x] 0. Offline vulnerability database asked again: deferred to a later
+      release, not yet confirmed by Rob. Not built in v0.5.0.
+- [ ] S1. Sovereign stops refusing `ai-paladin setup` and model downloads
+      (downloads, setup window, `setup_cmd.sealed_by_policy`, tests, docs);
+      off-grid unchanged
 - [ ] 1. `packages.jsonl` writer and reader
 - [ ] 2. Package-command parser, called from the hook (gate change)
 - [ ] 3. Resolved versions after an install (PostToolUse; gate change)
@@ -86,7 +108,9 @@ Two releases, after v0.4.0 is merged. Full design and limits:
 - [ ] 5. Setup downloads in the package log
 - [ ] 6. `vulnerability_scan` setting in `policy.yaml` (gate change)
 - [ ] 7. Scanner: inventory, OSV query, cache, sealed refusal, scores
-- [ ] 7a. Per-scope switches; nothing sent when sovereign (tested)
+- [ ] 7a. Per-scope switches; the posture rule in `osv_query_allowed()`,
+      tested for off-grid, sovereign without and with `api.osv.dev`, and
+      slow / fast / superfast (OSV mocked)
 - [ ] 8. Accepting a finding, with a reason, audited
 - [ ] 8a. Log-only check in the hook: score and would-block level logged,
       decision unchanged (gate change)
@@ -122,13 +146,22 @@ Two releases, after v0.4.0 is merged. Full design and limits:
 
 - Scan the package log, the project folder and AI-Paladin's own
   environment by default, each switchable; system packages too.
-- The OSV.dev lookup is on by default and switchable; nothing is sent in
-  the sovereign posture. The whole system package list is included, with
-  its own switch.
+- The OSV.dev lookup is on by default and switchable. The whole system
+  package list is included, with its own switch.
 - v0.5.0 logs installs and does not block; the guard is v0.6.0, a toggle
   defaulting to block.
 - System findings count only when a fix is available (switchable).
 - The top bar shows project and system scores side by side.
+
+## Decided (Rob, 2026-11-30)
+
+- The package log and CVE panel are part of v0.5.0, on
+  `feature/v0.5.0-off-grid-posture`.
+- Sovereign does not block `ai-paladin setup` or model downloads; they are
+  still logged and scanned, log-only. Off-grid stays loopback only.
+- Off-grid sends nothing to OSV.dev. Sovereign queries OSV.dev only when
+  `api.osv.dev` is on `internet_access.allow_domains`. Slow, fast and
+  superfast query normally.
 
 ## Tabled, to ask again when work starts
 
@@ -136,8 +169,9 @@ Set aside by Rob on 2026-11-29 so v0.4.0 can be finished first. Question 1
 is asked again when v0.5.0 starts; questions 2 to 4 when v0.6.0 starts.
 The working answers are recommendations, not decisions.
 
-1. Offline vulnerability database for sovereign nodes (working answer: a
-   later release).
+1. Offline vulnerability database for off-grid nodes: raised again
+   2026-11-30, still deferred to a later release; not yet confirmed by
+   Rob.
 2. v0.6.0: which severity the guard allows by default (working answer:
    medium, so 7.0 and up is blocked; to be checked against the v0.5.0
    log).
