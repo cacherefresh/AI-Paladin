@@ -49,6 +49,13 @@ reader here looks at the last TAIL_BYTES only.
 
 This module is run by the hook, so it imports nothing but the standard
 library and ai_paladin.paths.
+
+THE HOOK'S QUESTION TO THE ROUTER (ask_router). For an install command that
+names an exact version, the hook asks the running router what the
+vulnerability database knows about it, over loopback, and writes the answer
+on the log line. It is a question, not a gate: v0.5.0 never refuses an
+install because of the answer, and with no router running the line says
+"not checked".
 """
 
 import json
@@ -60,6 +67,10 @@ from ai_paladin.paths import log_file
 
 SINK = log_file("packages.jsonl")
 PENDING = log_file("packages-pending.json")
+# Written by the router at start (ai_paladin/server/vulns.py): its port and
+# a token good only for POST /api/vulns/check.
+HOOK_ENDPOINT = log_file("hook-endpoint.json")
+ASK_TIMEOUT_S = 6.0
 
 TAIL_BYTES = 8 << 20
 PENDING_MAX_AGE = 24 * 3600        # stop looking for a version after a day
@@ -163,6 +174,45 @@ def inventory(records: list = None) -> list:
                 e[field].append(value)
     return sorted(out.values(), key=lambda e: (e["ecosystem"] or "",
                                                e["name"], e["version"]))
+
+
+def ask_router(pkgs: list, outcome: str = "", timeout: float = None,
+               opener=None):
+    """
+    Ask the running router what is known about each {"ecosystem", "name",
+    "version"}. Returns its answers, in order, or None when there is no
+    router to ask or it did not answer in time. Loopback only; the router
+    decides whether the database may be asked at all (the posture rule).
+    """
+    if not pkgs:
+        return []
+    try:
+        with open(HOOK_ENDPOINT, "r", encoding="utf-8") as fh:
+            where = json.load(fh)
+        port, token = int(where["port"]), str(where["token"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    import urllib.request
+    body = json.dumps({"packages": [{"ecosystem": p.get("ecosystem"),
+                                     "name": p.get("name"),
+                                     "version": p.get("version")}
+                                    for p in pkgs],
+                       "outcome": outcome, "actor": "hook"}).encode("utf-8")
+    req = urllib.request.Request(
+        "http://127.0.0.1:%d/api/vulns/check" % port, data=body,
+        headers={"Content-Type": "application/json",
+                 "X-AI-Paladin-Token": token})
+    try:
+        # No proxy: this is a loopback call and must stay one.
+        op = opener or urllib.request.build_opener(
+            urllib.request.ProxyHandler({}))
+        with op.open(req, timeout=timeout or ASK_TIMEOUT_S) as r:
+            answers = json.loads(r.read().decode("utf-8")).get("answers")
+    except Exception:
+        return None
+    if not isinstance(answers, list) or len(answers) != len(pkgs):
+        return None
+    return answers
 
 
 # ---------------------------------------------------------------------------

@@ -297,6 +297,44 @@ model_origin:
   allow: [US]
   lock: false
 
+# =============================================================================
+# VULNERABILITY SCAN (v0.5.0)
+# =============================================================================
+# Looks up known vulnerabilities for package versions on this machine in a
+# public database, OSV.dev (ai_paladin/server/vulns.py). It LOGS AND REPORTS.
+# v0.5.0 does not stop a vulnerable install; it records it and tells you.
+#
+#   enabled   true: scan. false: nothing is looked up and nothing is sent.
+#   scopes    what is read and asked about. An off scope is not read and
+#             nothing about it is sent.
+#               package_log      packages in packages.jsonl that have a version
+#               project          manifests and lockfiles in the project folder
+#               own_environment  AI-Paladin's own Python environment and the
+#                                installed Ollama
+#   lock      true: the dashboard cannot change these settings.
+#
+# WHAT IT SENDS: package names, versions and the ecosystem, to api.osv.dev.
+# Nothing else. That is egress, so (enforced in one function,
+# vulns.osv_query_allowed):
+#   off-grid   NOTHING is sent. Stored results are shown, marked not refreshed.
+#   sovereign  NOTHING is sent unless api.osv.dev is on
+#              internet_access.allow_domains above.
+#   slow, fast, superfast   queries are made.
+# A package whose name matches a protected keyword is never sent.
+#
+# A dashboard change is saved for this machine in vulnerability_scan.yaml in
+# the settings folder and written to the audit log. Switching the scan off
+# loses information; it does not let data out, so it needs no confirmation.
+# To never send anything in any posture: enabled: false, and lock: true.
+vulnerability_scan:
+  enabled: true
+  source: osv
+  lock: false
+  scopes:
+    package_log: true
+    project: true
+    own_environment: true
+
 # Token accounting. Rates are DELIBERATELY unset: AI-Paladin does not ship a
 # vendor price list, because a stale one is worse than none. Set your own
 # contracted rates here and the ledger will compute spend and avoided spend;
@@ -373,4 +411,7 @@ notifications:
     - id: edits
       label: An edit was proposed, accepted, rejected or not shown
       severity: info
+    - id: vulns
+      label: Vulnerability scan - a finding, an acceptance or a setting changed
+      severity: warning
   sink: logs/notifications.jsonl

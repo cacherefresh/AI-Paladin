@@ -69,6 +69,42 @@ release branch bumps it.
   are not in it. A logged command is a request, not proof of what was
   installed. No rotation, like the other logs.
 
+**Vulnerability scan (new). v0.5.0 does not stop a vulnerable install; it
+records it and tells you.**
+
+- **Looks up known vulnerabilities** for package versions in OSV.dev, a
+  public database: packages in the package log, manifests and lockfiles in
+  the project folder, and AI-Paladin's own Python environment and Ollama.
+  Each scope has a switch, all on by default (`vulnerability_scan` in
+  `policy.yaml`; a dashboard change is saved in `vulnerability_scan.yaml`
+  in the settings folder and audited; `lock: true` removes the controls).
+- **What it sends, and when it sends nothing.** A query sends package
+  names, versions and the ecosystem, and nothing else. **Off-grid sends
+  nothing. Sovereign sends nothing unless `api.osv.dev` is on
+  `internet_access.allow_domains`.** One function decides it
+  (`vulns.osv_query_allowed`); when it says no, no request is built and the
+  last results are shown, marked not refreshed. A package whose name
+  matches a protected keyword is never sent. What is sent is counted as
+  egress in the metrics.
+- **Severity** is the CVSS base score calculated from the record's v3
+  vector, with its band; a record with only a stated rating gets the band
+  and no number; anything else is "unscored". Nothing is guessed.
+- **The hook asks, and does not block.** For an install command that pins
+  a version, the hook asks the running router what is known and writes the
+  score and `would_block_at` on the package-log line. The hook's decision
+  is unchanged; a high or critical answer raises a warning notification.
+  A version only known after the install (unpinned, or pulled in by
+  another package) raises a critical one when it is read back.
+- **A finding can be accepted** or marked not applicable, with a written
+  reason. That is audited, shown, and reported at every start.
+- A reviewed edit that adds a dependency with a known vulnerability is
+  shown with the warning, not refused.
+- Limits: no match means "no known vulnerability on record", not "safe".
+  It reports a package version, not whether the flaw is reachable. It runs
+  at start, when the package list changes and on Scan now; by itself never
+  more than once an hour. An offline vulnerability database is not in this
+  release.
+
 **Not changed**
 
 - The invariant: a protected-term match runs on-prem in every posture.
