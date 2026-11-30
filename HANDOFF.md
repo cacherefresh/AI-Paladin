@@ -295,6 +295,9 @@ status checks on the rulesets that protect `sanctuary` and
 - `tests (Python 3.13)`
 - `wheel installs into a clean venv (Python 3.12)`
 - `wheel installs into a clean venv (Python 3.13)`
+- `live vulnerability alert (OSV.dev)` (from v0.5.0). It reaches the real
+  database, so it can fail when OSV.dev is unreachable; Rob decides
+  whether to make it required or only watched.
 
 Do not add these on web-os. Rob merges with the bypass checkbox
 until the checks are in place, and can still bypass afterwards as

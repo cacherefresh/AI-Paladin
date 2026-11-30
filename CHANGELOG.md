@@ -154,6 +154,9 @@ records it and tells you.**
   the project's worst known score rises, naming the package and its fix;
   and a message for any other new high or critical. As a card in the
   chat, a pulse on the chip, a notification, and a warning in VS Code.
+- A live end-to-end test of that path runs on GitHub on every push
+  (`tests/test_live_alert.py`, the "live vulnerability alert" job): the
+  one test that reaches the real database.
 - The top bar shows the project summary only; the system summary is in
   the Vulnerabilities panel. The chip leads with the highest score and
   names unscored findings beside it (`CVE 10.0 critical (+2 unscored

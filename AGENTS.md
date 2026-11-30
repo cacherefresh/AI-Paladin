@@ -344,8 +344,16 @@ a system package.
 (high), amber (medium) and yellow (low), and each is also printed. Green
 means a scan ran; it is never used to mean "safe".
 
-**Tests never reach the real network.** OSV.dev, package managers and
-Ollama are stood in for. No real host names, addresses or machine names in
+**Tests never reach the real network, with one named exception.** OSV.dev,
+package managers and Ollama are stood in for. The exception is
+`ai-paladin/tests/test_live_alert.py` (Rob, 2026-11-30): it runs only when
+`AI_PALADIN_LIVE_TEST=1`, which only the "live vulnerability alert" job in
+`.github/workflows/ci.yml` sets, and it proves the whole path against the
+real database: a package arrives, the alert is raised. It sends the names
+of two public packages and nothing about the machine. Do not add a second
+live test, do not make an ordinary test depend on the network, and do not
+loosen its assertions to get past a failure: a failure there means the
+path or the database changed, and someone should look. No real host names, addresses or machine names in
 code, tests, docs or commit messages: placeholders only (RFC 5737
 addresses, `.example.lan`, `example.com`).
 
