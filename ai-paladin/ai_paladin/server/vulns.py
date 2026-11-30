@@ -763,9 +763,58 @@ def _finding(item: dict, rec: dict, accepted: dict, group: str = "project",
     }
 
 
+def _merge_same(found: list) -> list:
+    """
+    The database often holds two records for one flaw in one package (a
+    GitHub advisory and a PyPA or distribution record, sharing a CVE
+    number). They are one finding: the record with the more severe rating
+    is kept, with the other's id, links and fixed versions added. Records
+    with no id in common stay separate.
+    """
+    out, seen = [], {}
+    for f in found:
+        ids = {f["id"]} | set(f["aliases"] or [])
+        hit = next((seen[(f["ecosystem"], f["name"], f["version"], i)]
+                    for i in ids
+                    if (f["ecosystem"], f["name"], f["version"], i) in seen),
+                   None)
+        if hit is None:
+            f = dict(f, also=[])
+            out.append(f)
+        else:
+            keep, other = hit, f
+            if cvss.sort_key(other) < cvss.sort_key(keep):
+                # the newcomer is rated worse: it becomes the finding,
+                # in the same place in the list
+                i = next(n for n, x in enumerate(out) if x is keep)
+                other = dict(other, also=keep["also"] + [keep["id"]],
+                             accepted=other["accepted"] or keep["accepted"])
+                out[i], keep, other = other, other, keep
+            else:
+                keep["also"].append(other["id"])
+                keep["accepted"] = keep["accepted"] or other["accepted"]
+            for l in other["links"]:
+                if l["url"] not in {x["url"] for x in keep["links"]}:
+                    keep["links"].append(l)
+            fixes = sorted(set(keep["fixed_versions"]) | set(other["fixed_versions"]),
+                           key=osv._num_key)
+            if fixes != keep["fixed_versions"]:
+                keep["fixed_versions"] = fixes
+                keep["fixed"] = keep["fixed"] or osv.nearest_fix(fixes,
+                                                                 keep["version"])
+                keep["counted"] = keep["counted"] or bool(fixes)
+            keep["aliases"] = sorted(set(keep["aliases"]) | set(other["aliases"])
+                                     | {other["id"]} - {keep["id"]})
+            f = keep
+        for i in {f["id"]} | set(f["aliases"] or []) | ids:
+            seen[(f["ecosystem"], f["name"], f["version"], i)] = f
+    return out
+
+
 def findings(store: dict = None, st: dict = None) -> list:
     """Every known vulnerability in the last inventory, worst first.
-    Findings for a scope that has since been switched off are left out."""
+    Findings for a scope that has since been switched off are left out.
+    Two records for the same flaw in the same package are one finding."""
     store = store or load()
     st = st or settings()
     out = []
@@ -785,6 +834,8 @@ def findings(store: dict = None, st: dict = None) -> list:
                     continue
                 out.append(_finding(item, rec, store.get("accepted") or {},
                                     "system", st["system"]["fixable_only"]))
+    out.sort(key=lambda f: (cvss.sort_key(f), f["name"], f["id"] or ""))
+    out = _merge_same(out)
     out.sort(key=lambda f: (cvss.sort_key(f), f["name"], f["id"] or ""))
     return out
 
@@ -965,7 +1016,13 @@ def accept(key: str, status: str, reason: str, actor: str) -> dict:
 def unaccept(key: str, actor: str) -> dict:
     with _lock:
         store = load()
-        was = store["accepted"].pop(key, None)
+        # A finding merged from two records may have been accepted under
+        # either record's key.
+        f = next((x for x in findings(store) if x["key"] == key), None)
+        base = key.rsplit("|", 1)[0]
+        keys = [key] + ["%s|%s" % (base, v) for v in (f["also"] if f else [])]
+        gone = [store["accepted"].pop(k, None) for k in keys]
+        was = next((g for g in gone if g), None)
         if was is None:
             raise ValueError("that finding is not marked accepted")
         save(store)
@@ -995,7 +1052,8 @@ def _answer(item: dict, store: dict) -> dict:
             worst = sev
             fixed = osv.nearest_fix(osv.fixed_versions(
                 rec, item["ecosystem"], item["name"]), item["version"])
-        ids.append(osv.cve_id(rec))
+        if osv.cve_id(rec) not in ids:
+            ids.append(osv.cve_id(rec))
     if not ids:
         return {"check": "none known"}
     return {"check": "known", "score": worst["score"], "band": worst["band"],

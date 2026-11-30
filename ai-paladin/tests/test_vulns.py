@@ -295,6 +295,15 @@ class OsvClientTests(unittest.TestCase):
         self.assertIn("https://nvd.nist.gov/vuln/detail/CVE-2099-0001", urls)
         self.assertIn("https://github.com/advisories/GHSA-aaaa-bbbb-cccc", urls)
         self.assertIn("https://example.com/advisory/GHSA-aaaa-bbbb-cccc", urls)
+        rec["references"] += [
+            {"type": "WEB", "url": 'https://example.com/"onmouseover="x'},
+            {"type": "WEB", "url": "javascript:alert(1)"},
+            {"type": "WEB", "url": "http://example.com/plain-http"},
+            {"type": "WEB", "url": "https://example.com/a b<c>"},
+            {"type": "FIX", "url": "https://example.com/commit/abc123?x=1#frag"}]
+        urls = [l["url"] for l in osv.links(rec)]
+        self.assertIn("https://example.com/commit/abc123?x=1#frag", urls)
+        self.assertEqual(len(urls), 5)              # the four odd ones are dropped
         rated = record("PYSEC-1", "x", rating="HIGH")
         sev = osv.severity(rated, "PyPI", "x")
         self.assertEqual((sev["score"], sev["band"], sev["source"]),
@@ -796,6 +805,38 @@ class FindingsTests(_Base):
         self.assertEqual(st["chip"]["label"], "CVE none known")
         lines = vulns.report_lines()
         self.assertTrue(any("scope off" in l for l in lines))
+
+    def test_two_records_for_one_flaw_are_one_finding(self):
+        # a GitHub advisory and a PyPA record sharing a CVE number
+        self.log("dup", "1.0.0")
+        self.know("dup", "1.0.0", "PYSEC-2099-1", fixed="1.0.5",
+                  aliases=["CVE-2099-0007", "GHSA-dddd-dddd-dddd"])
+        self.know("dup", "1.0.0", "GHSA-dddd-dddd-dddd", HIGH, fixed="1.0.2",
+                  aliases=["CVE-2099-0007"])
+        self.know("dup", "1.0.0", "GHSA-oooo-oooo-oooo", LOW)   # another flaw
+        st = vulns.scan("manual")
+        self.assertEqual([(f["id"], f["band"]) for f in st["findings"]],
+                         [("GHSA-dddd-dddd-dddd", "high"),
+                          ("GHSA-oooo-oooo-oooo", "low")])
+        f = st["findings"][0]
+        self.assertEqual(f["also"], ["PYSEC-2099-1"])
+        self.assertEqual(f["cve"], "CVE-2099-0007")
+        self.assertEqual(f["fixed_versions"], ["1.0.2", "1.0.5"])
+        self.assertEqual(st["counts"]["open"], 2)
+        ans = vulns.check([{"ecosystem": "PyPI", "name": "dup",
+                            "version": "1.0.0"}], notify=False)[0]
+        self.assertEqual(ans["vulns"], ["CVE-2099-0007", "GHSA-oooo-oooo-oooo"])
+        # accepted under the other record's key: still one accepted finding,
+        # and undo works from the key the panel shows
+        other = f["key"].rsplit("|", 1)[0] + "|PYSEC-2099-1"
+        store = vulns.load()
+        store["accepted"][other] = {"status": "accepted", "reason": "known",
+                                    "actor": "t", "ts": "now"}
+        vulns.save(store)
+        st = vulns.state()
+        self.assertEqual((st["counts"]["open"], st["counts"]["accepted"]), (1, 1))
+        st = vulns.unaccept(f["key"], "t")
+        self.assertEqual(st["counts"]["accepted"], 0)
 
     def test_a_withdrawn_record_is_not_a_finding(self):
         self.log("w", "1.0.0")

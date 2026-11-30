@@ -35,6 +35,8 @@ BATCH_SIZE = 500                  # the service accepts up to 1000 per call
 MAX_PAGES = 5
 TIMEOUT_S = 20.0
 
+_PLAIN_URL = re.compile(r"^https://[A-Za-z0-9.\-]+(:\d+)?(/[A-Za-z0-9._~:/?#\[\]@!$&()*+,;=%\-]*)?$")
+
 # Ecosystems the package log uses that the database has, as it names them.
 ECOSYSTEMS = ("PyPI", "npm", "crates.io", "Go", "RubyGems")
 
@@ -239,7 +241,12 @@ def links(record: dict) -> list:
     seen = {l["url"] for l in out}
     for ref in (record.get("references") or [])[:12]:
         url = str((ref or {}).get("url") or "")
-        if url.startswith("https://") and url not in seen:
+        # A record is outside data that ends up as a link on the dashboard:
+        # only a plain https address, with nothing that could leave an
+        # attribute or start a script.
+        if not _PLAIN_URL.match(url):
+            continue
+        if url not in seen:
             seen.add(url)
             out.append({"label": str(ref.get("type") or "reference").lower(),
                         "url": url})

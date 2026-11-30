@@ -1,4 +1,4 @@
-<p align="center"><img src="https://raw.githubusercontent.com/cacherefresh/AI-Paladin/v0.4.0/assets/logo/ai-paladin-256-teal.gif" width="200" alt="AI-Paladin - Cache Refresh security"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/cacherefresh/AI-Paladin/v0.5.0/assets/logo/ai-paladin-256-teal.gif" width="200" alt="AI-Paladin - Cache Refresh security"></p>
 
 # AI-Paladin - An AI-Org-Router
 
@@ -223,11 +223,13 @@ Two menus fold away so the chat has the room while you work:
 | Menu | Where | What is in it |
 |---|---|---|
 | **Settings** | drops down from the top | Posture, internet access, the model rules, a row per bot, the model list, add a model, this machine's hardware |
+| **Vulnerabilities** | drops down from the top | Known vulnerabilities in what was installed, worst first, in two groups (project and AI-installed, system), with links to each record; Scan now; the recent package log |
 | **Metrics** | the right-hand bar; folds to a strip | Node states, latency, the session ledger, K/V cache saving, each bot's resources, and the full path of every audit file |
 
-Both can be open at once or both closed, and the browser remembers. The
-current posture stays visible in the header. `/?open=settings,metrics` opens
-them from a link.
+Any of them can be open or closed, and the browser remembers. The current
+posture and the vulnerability chip stay visible in the header.
+`/?open=settings,metrics` opens menus from a link
+(`/?open=vulnerabilities` for the new one).
 
 ### Bots and their models (Settings > Bots)
 
@@ -503,7 +505,7 @@ PreToolUse hook - **only once you install it**
 | File | Enforced by | What |
 |---|---|---|
 | `commands.yaml` | hook | Blocked shell commands, including `ai-paladin setup` and `ollama pull` (a download is a person's decision); where file-writing tools may write |
-| `packages.yaml` | hook | Package installs: allowlist, pinned versions, nothing from URLs or files. Checksums and the approval queue: **not yet** |
+| `packages.yaml` | hook | Package installs: allowlist, pinned versions, nothing from URLs or files. Checksums and the approval queue: **not yet**. Since v0.5.0 the hook also writes what was asked for to the package log (below); that is a record, and changes no decision |
 | `behavioral_rules.yaml` | hook and router | credential-path-access (router: credential files are never given to the on-prem model; hook: refused), fence-probing (both), unknown-egress (router, with an allowlist), mass-file-touch, out-of-scope-path and backup-tamper (hook). extension-rewrite-spread: **not yet** |
 
 **Turning the hook on and off** is a person's job, and it does not depend on
@@ -520,6 +522,115 @@ Each rule in `behavioral_rules.yaml` says, on its own `enforced:` line,
 exactly where and how it is enforced - or that it is not. The hook is a
 tripwire, not a sandbox: it reads tool calls, not what a command does once
 it runs.
+
+### Package log (`packages.jsonl`)
+
+*Which packages came onto this machine through AI work?* The package log
+answers that, as far as AI-Paladin can see. It is an append-only file,
+`packages.jsonl`, in the log folder beside `events.jsonl`, shown in the
+**Vulnerabilities** menu and at `GET /api/packages`.
+
+| Source | How it is seen |
+|---|---|
+| A Claude Code agent | The hook, when installed, reads every Bash command and logs each package an install command asks for (`pip`, `pipx`, `uv`, `poetry`, `npm`, `pnpm`, `yarn`, `cargo`, `go get`, `gem`, `apt`, `dnf`, `yum`, `zypper`, `apk`, `pacman`, `brew`, `snap`, `flatpak`), with the hook's own verdict: `allowed` or `blocked` |
+| The on-prem model | It cannot run commands. A reviewed edit that changes a dependency file (`requirements.txt`, `pyproject.toml`, `package.json`, a lockfile, ...) is logged when proposed and again when you accept or reject it |
+| Setup | Ollama and the models you confirmed |
+
+What it does **not** cover: a person typing `pip install` in a terminal, a
+package a program fetches for itself, and anything on another machine. A
+logged command is a **request**, not proof of what was installed: when a
+command gives no exact version, the version is read back from disk
+afterwards (no package manager is run) and written as a `resolved` line,
+where it can be found. The log does not change what the hook decides, and
+the hook is a guardrail, not a security boundary.
+
+### Vulnerability scan (`vulnerability_scan` in `router/policy.yaml`)
+
+*How exposed are we right now, and what do we do about the worst one?* The
+scan looks up the package versions on this machine in OSV.dev, a public
+vulnerability database, and shows what is known.
+
+**v0.5.0 does not stop a vulnerable install; it records it and tells you.**
+An install an AI agent asks for that carries a known vulnerability is
+logged with its score and raises a warning; it still happens. Blocking is
+planned for v0.6.0.
+
+> **What the vulnerability scan sends, and when it sends nothing.** To
+> look up known vulnerabilities, AI-Paladin sends package names, versions
+> and the ecosystem or distribution release to OSV.dev. It sends nothing
+> else: no file contents, no paths, no project name, and no package whose
+> name matches a protected keyword. It is on by default and each scope
+> (package log, project folder, AI-Paladin's own environment, system
+> packages) has its own switch. **In the off-grid posture it sends
+> nothing to anyone. In the sovereign posture it sends nothing unless
+> `api.osv.dev` is on `internet_access.allow_domains`.** When it sends
+> nothing, it shows the last results it has, marked as not refreshed. To
+> never send anything, switch the scan off in Settings or set
+> `vulnerability_scan.enabled: false` in `policy.yaml`.
+
+That promise covers what the router sends. An AI agent's own `pip install`
+reaches the internet from outside the router's process; under off-grid and
+sovereign, stopping that is the host firewall's job.
+
+| Scope | Setting | Default | What is read |
+|---|---|---|---|
+| Package log | `scopes.package_log` | on | Entries in `packages.jsonl` that have a version |
+| Project | `scopes.project` | on | Manifests and lockfiles in the registered project folder |
+| Own environment | `scopes.own_environment` | on | AI-Paladin's own Python packages and the running Ollama's version |
+| System packages | `system_packages.scan` | on | What the distribution's package manager has installed |
+
+A scope that is off is not read, and nothing about it is sent. `lock: true`
+removes the dashboard controls. A dashboard change is saved for this
+machine in `vulnerability_scan.yaml` in your settings folder and written to
+the audit log.
+
+**When it runs.** When the router starts, when the package list has
+changed, and when you press **Scan now**; by itself never more than once an
+hour (system packages: once a day). It is not a live feed.
+
+**The score.** Each finding carries the CVSS base score (0.0 to 10.0)
+calculated from the vector in the record, and its band (low, medium, high,
+critical). A record that only states a rating gets the band and no number,
+labelled with whose rating it is. A record with neither is "unscored".
+Nothing is guessed. The top bar shows the highest score among open
+findings, project and system side by side: `CVE 9.1 critical · system 7.8
+high`. Every colour comes with its word.
+
+**Accepting a finding.** A finding stops counting when a rescan no longer
+matches (you upgraded or removed the package), or when a person marks it
+*accepted* or *not applicable* with a written reason. That is audited,
+stays in the list with who and why, and is reported at every start.
+
+**Explore solutions and Suggest hardening.** *Explore* shows the database
+record word for word, then, only if you ask, a plain-language explanation
+from the on-prem model. *Suggest hardening* asks the on-prem model for a way
+to close the finding; where the record names a fixed version and the
+package is pinned in a project manifest, the suggestion includes the change
+as a reviewed edit you accept or reject. Both are advice: nothing is
+installed, upgraded or run, and the dependency list is never sent to
+BIG-AI.
+
+**System packages** are a separate group with their own switches
+(`vulnerability_scan.system_packages`): `log`, `scan`, `fixable_only` (on:
+a finding counts only when the distribution has published a fix; the rest
+are listed, not counted) and `lock`. Scanned: Debian, Ubuntu, Alpine, Rocky
+Linux and AlmaLinux. Any other distribution is shown as "not scanned on
+this distribution", never as clean. Reading is read-only and needs no sudo;
+AI-Paladin never installs, upgrades or removes a system package. The
+hardening suggestion for one is a command for an administrator, shown as
+text. Switching `scan` off from the dashboard takes a confirmation and is
+reported as WEAKENED at every start.
+
+Limits, in one place:
+
+- No match means "no known vulnerability on record", not "safe". The scan
+  does not find flaws in your own code.
+- It reports a package's version, not whether the vulnerable part is used
+  or reachable.
+- Snap, Flatpak and AppImage packages, and software installed by hand, are
+  not scanned.
+- There is no offline copy of the database in this release: an off-grid
+  node shows only results it already has.
 
 ### BIG-AI (`nodes.bigai` in `router/policy.yaml`)
 
@@ -562,8 +673,9 @@ open a cloud assistant.
   credential file, not a file that decides what AI-Paladin enforces), VS
   Code shows the diff, and the file changes only when you press **Accept**.
   The router never writes to your project.
-- **Posture** in the status bar. The extension has no command that changes
-  it.
+- **Posture** in the status bar, and beside it the highest known
+  vulnerability scores (project and system). The extension has no command
+  that changes the posture or the scan.
 
 The on-prem model answers and proposes edits; it does not run commands or
 tests. The router and VS Code must be on the same machine. Details and

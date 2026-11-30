@@ -3,7 +3,39 @@
 What changed between versions of the configuration manual. The newest
 manual lives in `latest/`. Frozen folders are not edited.
 
-## latest (v0.4.0)
+## latest (v0.5.0)
+
+The v0.5.0 manual, 26 pages (the v0.4.0 manual had 23). Built on
+2026-11-30 with `build_pdfs.sh --manual`. The v0.4.0 manual is frozen in
+`v0.4/`.
+
+New slides:
+
+- 22, "Which packages came in through AI work": the package log, its three
+  sources, and what it does not see.
+- 23, "What the scan sends, and when it sends nothing": the vulnerability
+  scan by posture, its settings and switches.
+- 24, "Findings: the score, what to do, and accepting one": the chip, the
+  score, Explore, Suggest hardening, Accept, and which distributions are
+  scanned.
+
+Changed slides:
+
+- 1 and the footer: version 0.5.0.
+- 3: a node pinned to off-grid downloads nothing; sovereign allows setup.
+- 4, now "Three menus that fold away": the Vulnerabilities menu and the
+  scan's settings card.
+- 10: five postures, most restrictive first; `off-grid` is the old
+  `sovereign`, and `sovereign` now blocks BIG-AI and limits the web to an
+  allowlist. The pin example uses `off-grid`.
+- 11 and 12: `off-grid` where the sealed posture is meant.
+- 18: `hooks.jsonl`, `packages.jsonl` and `vulns.json` in the list of
+  audit files.
+- 26 (was 23): the limits are for v0.5.0. The "not measured yet" card,
+  which was out of date (the clerk models were measured for v0.4.0), is
+  replaced by "the scan reports; it does not block".
+
+## v0.4 (v0.4.0)
 
 The v0.4.0 manual, 23 pages (the v0.3.0 manual had 17). Built on
 2026-11-29 with `build_pdfs.sh --manual`.
