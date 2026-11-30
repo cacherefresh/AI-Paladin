@@ -613,7 +613,9 @@ BIG-AI.
 **System packages** are a separate group with their own switches
 (`vulnerability_scan.system_packages`): `log`, `scan`, `fixable_only` (on:
 a finding counts only when the distribution has published a fix; the rest
-are listed, not counted) and `lock`. Scanned: Debian, Ubuntu, Alpine, Rocky
+are listed, not counted) and `lock`. The chip never hides the worst thing
+known: when a finding with no fix outranks every fixable one it leads,
+labelled, as in `system 10.0 critical, no fix yet · 1 fixable`. Scanned: Debian, Ubuntu, Alpine, Rocky
 Linux and AlmaLinux. Any other distribution is shown as "not scanned on
 this distribution", never as clean. Reading is read-only and needs no sudo;
 AI-Paladin never installs, upgrades or removes a system package. The

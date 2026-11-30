@@ -1176,6 +1176,46 @@ def state() -> dict:
     }
 
 
+def _lead_with_worst(c: dict, found: list, counted: list, n_unread: int,
+                     stale: str) -> dict:
+    """
+    The system chip never hides the worst thing known. `fixable_only`
+    decides what is COUNTED (and what Suggest fixable works on), not what
+    may be shown: when a finding with no published fix outranks every
+    fixable one, the chip leads with it, in its colour, says "no fix yet",
+    and gives the number that can be fixed beside it (decision, Rob,
+    2026-11-30). Otherwise the chip is unchanged.
+    """
+    if c["state"] in ("off", "not-scanned", "unsupported"):
+        return c
+    open_all = [f for f in found if not f["accepted"]]
+    if not open_all:
+        return c
+    top = min(open_all, key=cvss.sort_key)
+    open_fix = [f for f in counted if not f["accepted"]]
+    if top["counted"] or top["band"] == cvss.UNSCORED:
+        return c
+    if open_fix and cvss.sort_key(min(open_fix, key=cvss.sort_key)) \
+            <= cvss.sort_key(top):
+        return c
+    what = ("%.1f %s" % (top["score"], top["band"]) if top["score"] is not None
+            else "%s (%s)" % (top["band"], top["severity_source"]))
+    label = "system %s, no fix yet \u00b7 %s fixable" % (
+        what, len(open_fix) if open_fix else "none")
+    if c["accepted"]:
+        label += ", %d accepted" % c["accepted"]
+    if n_unread:
+        label += ", %d not read yet" % n_unread
+    if stale:
+        label += " (not refreshed)"
+    n_nofix = sum(1 for f in open_all if not f["counted"])
+    return dict(c, state="found", band=top["band"], score=top["score"],
+                label=label,
+                title="The worst known system finding has no fix published "
+                      "by the distribution yet (%d findings have none). %s "
+                      "can be fixed now." % (n_nofix, len(open_fix) or "None"))
+
+
 def system_state(store: dict = None, st: dict = None, every: list = None,
                  n_unread: int = None) -> dict:
     """The System group of the panel, and the second half of the chip."""
@@ -1201,6 +1241,8 @@ def system_state(store: dict = None, st: dict = None, every: list = None,
     else:
         c = chip(counted, sysrec, st, word="system", enabled=on,
                  unread=n_unread if on else 0)
+        c = _lead_with_worst(c, found, counted, n_unread if on else 0,
+                             sysrec.get("stale") or "")
     checked = set(store["packages"])
     inv = sysrec.get("inventory") or []
     held = set(sysrec.get("withheld") or [])

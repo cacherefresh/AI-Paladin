@@ -250,10 +250,32 @@ class SystemScanTests(_Base):
         self.assertEqual(len(st["findings"]), 1)
         self.assertFalse(st["findings"][0]["counted"])
         self.assertEqual(st["counts"], dict(st["counts"], open=0, no_fix=1))
-        self.assertEqual(st["chip"]["label"], "system none known")
+        # not counted, but never hidden: the chip leads with it and says so
+        self.assertEqual(st["chip"]["label"],
+                         "system 9.8 critical, no fix yet \u00b7 none fixable")
+        self.assertEqual((st["chip"]["band"], st["chip"]["state"]),
+                         ("critical", "found"))
         vulns.set_settings({"system_packages": {"fixable_only": False}}, "t")
         st = vulns.state()["system"]
         self.assertTrue(st["findings"][0]["counted"])
+        self.assertEqual(st["chip"]["label"], "system 9.8 critical")
+
+    def test_the_chip_leads_with_the_worst_known_even_when_it_has_no_fix(self):
+        # Rob's machine, 2026-11-30: 10.0s with no fix, one unscored fixable
+        self.know_sys("foo", "1.2-3", "UBUNTU-CVE-nofix", vector=CRIT)
+        self.know_sys("openssl", "3.0.13-0ubuntu3.1", "USN-1", fixed="3.0.14")
+        st = vulns.scan("manual")["system"]
+        self.assertEqual(st["chip"]["label"],
+                         "system 9.8 critical, no fix yet \u00b7 1 fixable")
+        self.assertEqual(st["chip"]["band"], "critical")
+        self.assertEqual(st["counts"]["open"], 1)          # counting unchanged
+        self.assertIn("no fix published", st["chip"]["title"])
+
+    def test_a_fixable_finding_that_is_worse_still_leads(self):
+        self.know_sys("foo", "1.2-3", "UBUNTU-CVE-nofix", vector=HIGH)
+        self.know_sys("openssl", "3.0.13-0ubuntu3.1", "UBUNTU-CVE-fix",
+                      vector=CRIT, fixed="3.0.14")
+        st = vulns.scan("manual")["system"]
         self.assertEqual(st["chip"]["label"], "system 9.8 critical")
 
     def test_a_fix_in_another_release_is_not_a_fix_here(self):
