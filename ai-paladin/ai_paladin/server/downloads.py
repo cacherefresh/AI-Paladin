@@ -8,8 +8,14 @@ it is: NEVER UNASKED. A download happens only when
   - the request echoes a single-use confirmation the server issued for that
     exact model (api_guard.CONFIRMATIONS), after the person was shown its
     size and where it comes from, and
-  - neither the off-grid nor the sovereign posture is armed, and
+  - the off-grid posture is not armed, and
   - the model passes the same licence and origin rules as selecting it.
+
+SOVEREIGN ALLOWS IT (decision, Rob, 2026-11-30: "The setup should not block
+things."). Sovereign blocks BIG-AI and limits the on-device model's web
+access to an allowlist; it does not stop a person fetching Ollama or a
+model, with the same confirmation, audit line and package-log line. Only
+off-grid (loopback only) refuses.
 
 Nothing here runs at start-up, on a timer, or because a model is missing.
 
@@ -66,12 +72,10 @@ def request(data: dict, actor: str, start=True) -> dict:
         raise ValueError("model %r is not in the catalog. Add it under "
                          "Settings > Add a model first." % tag)
     tag = m["id"]
-    if egress_guard.is_armed():
+    if egress_guard.is_sealed():
         _refuse(PermissionError, tag,
-                "the %s posture is armed - nothing may be fetched from "
-                "outside this machine"
-                % ("off-grid" if egress_guard.is_sealed() else "sovereign"),
-                actor, "critical")
+                "the off-grid posture is armed - nothing may be fetched "
+                "from outside this machine", actor, "critical")
     if not m.get("license_ok"):
         _refuse(ValueError, tag, "licence %s is not on the catalog's allowlist"
                 % m.get("license"), actor)

@@ -1646,7 +1646,7 @@ async function pullModel(id){
   if(r.status === 409 && st.confirm_challenge){
     const ok = await askConfirm("Download " + id + "?",
       st.error + "\n\nThe download is made by your local Ollama and is written to the audit log. "
-      + "It is refused while the off-grid or sovereign posture is armed.", "Download");
+      + "It is refused while the off-grid posture is armed.", "Download");
     if(!ok) return;
     r = await fetch("/api/models/pull", {method:"POST",
       body: JSON.stringify({model: id, confirm: st.confirm_challenge})});
