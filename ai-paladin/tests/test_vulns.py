@@ -131,6 +131,8 @@ class _Base(unittest.TestCase):
             mock.patch.object(vulns, "OLLAMA_VERSION", lambda: None),
             mock.patch.object(vulns, "_own_environment", lambda: list(self.env)),
             mock.patch.object(vulns, "CLIENT", lambda: self.fake),
+            # records are read when a test asks, not on a stray thread
+            mock.patch.object(vulns, "BACKGROUND_FILL", False),
             # no real package manager is read: a test sets self.system
             mock.patch.object(vulns, "SYSTEM", lambda: self.system),
             mock.patch.object(osv, "Client", no_real_client),
@@ -141,7 +143,8 @@ class _Base(unittest.TestCase):
         ]
         for p in self.patches:
             p.start()
-        vulns._state.update(scanning=False, last_error="")
+        vulns._state.update(scanning=False, last_error="", reading=None,
+                            own_skipped=0)
 
     def tearDown(self):
         for p in self.patches:
@@ -456,6 +459,46 @@ class SettingsTests(_Base):
                     {"scopes": {"project": 0}}, {"scopes": []}):
             with self.assertRaises(ValueError):
                 vulns.set_settings(bad, "tester")
+
+
+class OwnEnvironmentTests(unittest.TestCase):
+    """A Python package the system's package manager installed is not
+    judged by its PyPI version: the distribution patches without changing
+    it. It is left to the system scan."""
+
+    def test_which_packages_are_the_systems(self):
+        yes = [("debian", "/usr/lib/python3/dist-packages"),
+               ("rpm", "/usr/lib/python3.12/site-packages"),
+               ("", "/usr/lib/python3/dist-packages"),
+               ("", "/usr/lib64/python3.12/site-packages"),
+               ("apk", "/anywhere")]
+        no = [("pip", "/usr/lib/python3/dist-packages"),
+              ("pip", "/home/u/.venv/lib/python3.12/site-packages"),
+              ("uv", "/home/u/.venv/lib/python3.12/site-packages"),
+              ("", "/home/u/.venv/lib/python3.12/site-packages"),
+              ("", "/usr/local/lib/python3.12/dist-packages"),
+              ("", "/home/u/project")]
+        for installer, where in yes:
+            self.assertTrue(vulns.system_packaged(installer, where),
+                            (installer, where))
+        for installer, where in no:
+            self.assertFalse(vulns.system_packaged(installer, where),
+                             (installer, where))
+
+    def test_they_are_left_out_and_counted(self):
+        def dist(name, installer, where):
+            d = mock.Mock(version="1.0")
+            d.metadata = {"Name": name}
+            d.read_text = lambda f: installer
+            d.locate_file = lambda p: where
+            return d
+        dists = [dist("pillow", "debian", "/usr/lib/python3/dist-packages"),
+                 dist("PyJWT", "", "/usr/lib/python3/dist-packages"),
+                 dist("requests", "pip", "/home/u/.venv/lib/python3.12/site-packages")]
+        with mock.patch("importlib.metadata.distributions", lambda: dists):
+            got = vulns._own_environment()
+        self.assertEqual([d["name"] for d in got], ["requests"])
+        self.assertEqual(vulns._state["own_skipped"], 2)
 
 
 class InventoryTests(_Base):
@@ -837,6 +880,92 @@ class FindingsTests(_Base):
         self.assertEqual((st["counts"]["open"], st["counts"]["accepted"]), (1, 1))
         st = vulns.unaccept(f["key"], "t")
         self.assertEqual(st["counts"]["accepted"], 0)
+
+    # -- records the scan did not get to ------------------------------------
+    def many(self, n=7, limit=3):
+        for i in range(n):
+            self.log("p%d" % i, "1.0.0")
+            self.know("p%d" % i, "1.0.0", "GHSA-many-%d" % i, LOW)
+        p = mock.patch.object(vulns, "MAX_RECORDS_PER_SCAN", limit)
+        p.start()
+        self.patches.append(p)
+
+    def test_unread_records_are_never_reported_as_none_known(self):
+        self.many(n=4, limit=0)                 # matched, nothing read yet
+        st = vulns.scan("manual")
+        self.assertEqual(st["findings"], [])
+        self.assertEqual(st["counts"]["unread"], 4)
+        self.assertEqual(st["chip"]["label"], "CVE 4 not read yet")
+        self.assertEqual(st["chip"]["state"], "reading")
+        self.assertIn("not a clean result", st["chip"]["title"])
+        self.assertNotIn("none known", st["chip_label"].split("\u00b7")[0])
+
+    def test_some_read_some_not_says_both(self):
+        self.many(n=7, limit=3)
+        st = vulns.scan("manual")
+        self.assertEqual((len(st["findings"]), st["counts"]["unread"]), (3, 4))
+        self.assertEqual(st["chip"]["label"], "CVE 2.5 low, 4 not read yet")
+
+    def test_the_rest_are_read_afterwards_until_none_are_left(self):
+        self.many(n=7, limit=3)
+        vulns.scan("manual")
+        with mock.patch.object(vulns, "FILL_BATCH", 2):
+            self.assertEqual(vulns.fill_records(), 4)
+        st = vulns.state()
+        self.assertEqual((len(st["findings"]), st["counts"]["unread"]), (7, 0))
+        self.assertEqual(st["chip"]["label"], "CVE 2.5 low")
+        self.assertIsNone(st["reading"])
+        self.assertEqual(vulns.fill_records(), 0)      # nothing left
+
+    def test_reading_stops_when_the_posture_forbids_it_or_the_scan_is_off(self):
+        self.many(n=5, limit=1)
+        vulns.scan("manual")
+        read = len(self.fake.read)
+        self.posture = "off-grid"
+        self.assertEqual(vulns.fill_records(), 0)
+        self.posture = "sovereign"
+        self.assertEqual(vulns.fill_records(), 0)
+        self.posture = "slow"
+        vulns.set_settings({"enabled": False}, "t")
+        self.assertEqual(vulns.fill_records(), 0)
+        self.assertEqual(len(self.fake.read), read)
+
+    def test_a_record_that_cannot_be_read_stays_unread_and_is_not_hammered(self):
+        self.many(n=3, limit=0)
+        del self.fake.records["GHSA-many-1"]
+        vulns.scan("manual")
+        self.assertEqual(vulns.fill_records(), 3)
+        st = vulns.state()
+        self.assertEqual((len(st["findings"]), st["counts"]["unread"]), (2, 1))
+        self.assertEqual(st["chip"]["label"], "CVE 2.5 low, 1 not read yet")
+        n = len(self.fake.read)
+        self.assertEqual(vulns.fill_records(), 0)      # not again today
+        self.assertEqual(len(self.fake.read), n)
+
+    def test_a_scan_starts_the_background_reading_only_when_needed(self):
+        started = []
+        fake_thread = lambda target=None, **k: mock.Mock(     # noqa: E731
+            start=lambda: started.append(target))
+        with mock.patch.object(vulns, "BACKGROUND_FILL", True), \
+                mock.patch.object(vulns.threading, "Thread", fake_thread):
+            self.log("clean", "1.0.0")
+            vulns.scan("manual")
+            self.assertEqual(started, [])
+            self.many(n=3, limit=0)
+            store = vulns.load()
+            store["manual_at"] = 0
+            vulns.save(store)
+            vulns.scan("manual")
+        self.assertEqual(started, [vulns.fill_records])
+
+    def test_the_panel_sees_a_change_as_soon_as_it_is_saved(self):
+        self.five()
+        key = vulns.state()["findings"][0]["key"]
+        self.assertEqual(vulns.state()["counts"]["accepted"], 0)   # cached
+        vulns.accept(key, "accepted", "a compensating control", "t")
+        self.assertEqual(vulns.state()["counts"]["accepted"], 1)
+        vulns.set_settings({"scopes": {"package_log": False}}, "t")
+        self.assertEqual(vulns.state()["findings"], [])
 
     def test_a_withdrawn_record_is_not_a_finding(self):
         self.log("w", "1.0.0")

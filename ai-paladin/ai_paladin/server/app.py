@@ -342,12 +342,14 @@ def vulns_watch(tick_s: float = 60.0):
     by itself never more than once an hour (vulns.AUTO_INTERVAL_S)."""
     vulns.package_list_changed()
     vulns.scan("boot")
+    vulns.maybe_fill()          # records an earlier run did not get to
     while True:
         time.sleep(tick_s)
         try:
             packages.resolve_pending()
             if vulns.package_list_changed():
                 vulns.maybe_scan("changed")
+            vulns.maybe_fill()
         except Exception:                 # the watcher must not die
             pass
 

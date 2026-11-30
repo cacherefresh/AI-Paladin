@@ -72,7 +72,16 @@ SCOPE_LABELS = {"package_log": "packages in the package log",
                                    "the installed Ollama"}
 SYSTEM_KEYS = ("log", "scan", "fixable_only")
 SYSTEM_AUTO_INTERVAL_S = 24 * 3600   # the system scan: once a day by itself
-SYSTEM_MAX_RECORDS = 1500
+SYSTEM_MAX_RECORDS = 300          # read during the scan; the rest follow
+# Records the scan did not get to are read afterwards, in the background,
+# until none are left (fill_records). A machine can match thousands.
+BACKGROUND_FILL = True
+FILL_BATCH = 200
+FILL_WORKERS = 4
+RETRY_UNREADABLE_S = 24 * 3600
+SYSTEM_FINDINGS_SHOWN = 200
+# Installers that mean "the system's package manager put this here".
+SYSTEM_INSTALLERS = ("debian", "dpkg", "apt", "rpm", "dnf", "apk", "pacman")
 AUTO_INTERVAL_S = 3600            # by itself, never more than once an hour
 MANUAL_INTERVAL_S = 10
 RECHECK_S = 24 * 3600             # ask again about a version after a day
@@ -90,7 +99,10 @@ OLLAMA_MODULE = "github.com/ollama/ollama"       # as the database names it
 
 _lock = threading.RLock()
 _scan_lock = threading.Lock()
-_state = {"scanning": False, "last_error": ""}
+_fill_lock = threading.Lock()
+_state = {"scanning": False, "last_error": "", "reading": None,
+          "own_skipped": 0}
+_view = {"sig": None, "store": None, "found": {}}
 
 
 # ---------------------------------------------------------------------------
@@ -404,6 +416,34 @@ def save(store: dict):
         os.replace(tmp, STORE)
 
 
+def view() -> dict:
+    """The store for READING ONLY, parsed once per change of the file. The
+    panel asks every few seconds and the file can be large; do not change
+    what this returns (use load() to change and save)."""
+    try:
+        st = os.stat(STORE)
+        sig = (STORE, st.st_mtime_ns, st.st_size)
+    except OSError:
+        sig = (STORE, None, None)
+    with _lock:
+        if _view["sig"] != sig:
+            _view.update(sig=sig, store=load(), found={})
+        return _view["store"]
+
+
+def _found(store: dict, st: dict) -> list:
+    """findings(), remembered while the store and the settings that shape
+    it are unchanged."""
+    if store is not _view["store"]:
+        return findings(store, st)
+    key = json.dumps([st["scopes"], st["system"]["scan"],
+                      st["system"]["fixable_only"]], sort_keys=True)
+    with _lock:
+        if key not in _view["found"]:
+            _view["found"][key] = findings(store, st)
+        return _view["found"][key]
+
+
 def pkg_key(ecosystem: str, name: str, version: str) -> str:
     base = str(ecosystem).split(":", 1)[0]
     return "%s|%s|%s" % (ecosystem, manifests.norm(base, name), version)
@@ -429,17 +469,50 @@ def _project_files(root: str) -> list:
     return out
 
 
+def system_packaged(installer: str, location: str) -> bool:
+    """
+    Was this Python package put here by the system's package manager?
+
+    Such a package must not be judged by its upstream version number: a
+    distribution fixes a flaw in place and keeps the version (Ubuntu's
+    pillow 10.2.0 is not PyPI's pillow 10.2.0). Asking the database about
+    it as a PyPI package reports flaws that are already fixed. It belongs
+    to the system scan, which asks about the distribution's own version.
+
+    True when the installer recorded in the package's metadata is a system
+    package manager, or when none is recorded and the package sits under
+    /usr/lib (pip and its relatives always record themselves).
+    """
+    inst = (installer or "").strip().lower()
+    if inst in SYSTEM_INSTALLERS:
+        return True
+    loc = os.path.realpath(location or "")
+    return not inst and (loc.startswith("/usr/lib/") or
+                         loc.startswith("/usr/lib64/") or
+                         loc.startswith("/usr/share/"))
+
+
 def _own_environment() -> list:
+    """AI-Paladin's own Python packages, as PyPI packages. Ones the
+    system's package manager installed are left out and counted
+    (_state["own_skipped"]): the system scan covers those."""
     from importlib import metadata
-    out = []
+    out, skipped = [], 0
     for dist in metadata.distributions():
         try:
             name, version = dist.metadata["Name"], dist.version
+            installer = dist.read_text("INSTALLER") or ""
+            location = str(dist.locate_file(""))
         except Exception:
             continue
-        if name and version:
-            out.append({"ecosystem": "PyPI", "name": name, "version": version,
-                        "where": "AI-Paladin's Python environment"})
+        if not (name and version):
+            continue
+        if system_packaged(installer, location):
+            skipped += 1
+            continue
+        out.append({"ecosystem": "PyPI", "name": name, "version": version,
+                    "where": "AI-Paladin's Python environment"})
+    _state["own_skipped"] = skipped
     return out
 
 
@@ -508,7 +581,7 @@ def withheld(name: str) -> bool:
 # ---------------------------------------------------------------------------
 
 def _refresh(store: dict, items: list, client, force: bool, timeout=None,
-             max_records: int = MAX_RECORDS_PER_SCAN):
+             max_records: int = None):
     """Ask about `items` and read new records, into `store`. Returns the
     number of versions asked about. Raises osv.OsvError."""
     now = time.time()
@@ -531,19 +604,143 @@ def _refresh(store: dict, items: list, client, force: bool, timeout=None,
                 continue
             if not have or now - float(have.get("_read", 0)) > RECORD_REFRESH_S:
                 wanted.append(vid)
+    keep = _keep_releases(store)
+    if max_records is None:
+        max_records = MAX_RECORDS_PER_SCAN
     for vid in wanted[:max_records]:
         try:
-            rec = osv.brief(client.record(vid))
+            rec = osv.brief(client.record(vid), keep)
         except osv.OsvError:
             if vid in store["records"]:
                 continue                 # keep the copy we have
-            rec = {"id": vid, "aliases": [], "summary": "", "details": "",
-                   "severity": [], "affected": [], "references": [],
-                   "_missing": True}
+            rec = _unreadable(vid)
         rec["_read"] = now
         store["records"][vid] = rec
     metrics.record_scan(client.sent["queries"], client.sent["bytes"])
     return len(ask)
+
+
+def _unreadable(vid: str) -> dict:
+    return {"id": vid, "aliases": [], "summary": "", "details": "",
+            "severity": [], "affected": [], "references": [],
+            "_missing": True, "_read": time.time()}
+
+
+def _keep_releases(store: dict):
+    """Which entries of a record are kept: any that is not a distribution
+    release, and this machine's release."""
+    mine = (store.get("system") or {}).get("ecosystem") or ""
+    return lambda eco: ":" not in eco or eco == mine
+
+
+def _matched(store: dict, st: dict) -> tuple:
+    """(project ids, system ids): every record id the database matched to
+    something in the last inventory, in the scopes that are on."""
+    proj, system = [], []
+    for item in store.get("inventory") or []:
+        if any(st["scopes"].get(s) for s in item.get("scopes") or []):
+            proj += (store["packages"].get(item["key"]) or {}).get("ids") or []
+    if st["system"]["scan"]:
+        for item in (store.get("system") or {}).get("inventory") or []:
+            system += (store["packages"].get(item["key"]) or {}).get("ids") or []
+    return sorted(set(proj)), sorted(set(system))
+
+
+def unread(store: dict, st: dict) -> tuple:
+    """(project, system): how many matched records have not been read
+    yet, or could not be. Until they are read their severity and fix are
+    unknown, so a group with any is never reported as "none known"."""
+    recs = store["records"]
+
+    def n(ids):
+        return sum(1 for v in ids if not recs.get(v) or recs[v].get("_missing"))
+    proj, system = _matched(store, st)
+    return n(proj), n(system)
+
+
+def _fill_todo(store: dict, st: dict) -> list:
+    """Record ids still to read, project first. One that could not be read
+    is tried again after RETRY_UNREADABLE_S, not sooner."""
+    recs, now, out = store["records"], time.time(), []
+    for ids in _matched(store, st):
+        for v in ids:
+            r = recs.get(v)
+            if r is None or (r.get("_missing") and now - float(
+                    r.get("_read") or 0) > RETRY_UNREADABLE_S):
+                out.append(v)
+    return out
+
+
+def _read_one(vid: str, keep) -> tuple:
+    client = CLIENT()
+    before = client.sent["bytes"]
+    try:
+        rec = osv.brief(client.record(vid), keep)
+        rec["_read"] = time.time()
+    except osv.OsvError:
+        rec = _unreadable(vid)
+    return vid, rec, client.sent["bytes"] - before
+
+
+def fill_records() -> int:
+    """
+    Read the records the scan did not get to, a batch at a time, until
+    none are left. Returns how many were read. The same rule as every
+    other query: it stops as soon as osv_query_allowed() says no, or the
+    scan is switched off. A read sends only the record's id.
+    """
+    if not _fill_lock.acquire(blocking=False):
+        return 0
+    done = 0
+    try:
+        from concurrent.futures import ThreadPoolExecutor
+        while True:
+            st = settings()
+            if not st["enabled"]:
+                break
+            store = load()
+            todo = _fill_todo(store, st)
+            if not todo:
+                break
+            if not query_allowed()[0]:
+                break
+            _state["reading"] = {"read": done, "left": len(todo)}
+            keep = _keep_releases(store)
+            with ThreadPoolExecutor(FILL_WORKERS) as pool:
+                got = list(pool.map(lambda v: _read_one(v, keep),
+                                    todo[:FILL_BATCH]))
+            with _lock:
+                store = load()
+                for vid, rec, _ in got:
+                    store["records"][vid] = rec
+                for rec in store["records"].values():
+                    osv.trim(rec, keep)
+                save(store)
+            metrics.record_scan(0, sum(sent for _, _, sent in got))
+            done += len(got)
+        if done:
+            with _lock:
+                store = load()
+                _notify_new(store, "fill", "")
+                _notify_system(store, settings())
+                save(store)
+    finally:
+        _state["reading"] = None
+        _fill_lock.release()
+    return done
+
+
+def maybe_fill() -> bool:
+    """Carry on reading unread records in the background, if there are
+    any and a query is allowed now. True if reading was started."""
+    if not BACKGROUND_FILL or _state["reading"] or _state["scanning"]:
+        return False
+    st = settings()
+    if not st["enabled"] or not _fill_todo(view(), st) \
+            or not query_allowed()[0]:
+        return False
+    threading.Thread(target=fill_records, daemon=True).start()
+    return True
 
 
 def scan(reason: str = "manual", actor: str = "", force: bool = False) -> dict:
@@ -595,12 +792,22 @@ def scan(reason: str = "manual", actor: str = "", force: bool = False) -> dict:
             except osv.OsvError as exc:
                 _state["last_error"] = str(exc)
                 store["stale"] = "the last refresh failed: %s" % exc
+        store["own_skipped"] = _state["own_skipped"] \
+            if st["scopes"]["own_environment"] else 0
         _notify_new(store, reason, actor)
         _scan_system(store, st, reason)
-        save(store)
+        _notify_system(store, st)
+        with _lock:
+            # records read in the background while this scan ran are kept
+            for vid, rec in load()["records"].items():
+                store["records"].setdefault(vid, rec)
+            save(store)
+        more = bool(_fill_todo(store, st)) and query_allowed()[0]
     finally:
         _state["scanning"] = False
         _scan_lock.release()
+    if more and BACKGROUND_FILL:
+        threading.Thread(target=fill_records, daemon=True).start()
     return state()
 
 
@@ -648,12 +855,19 @@ def _scan_system(store: dict, st: dict, reason: str):
         sysrec["refreshed_at"] = sysrec["scanned_at"]
     except osv.OsvError as exc:
         sysrec["stale"] = "the last refresh failed: %s" % exc
+
+
+def _notify_system(store: dict, st: dict):
+    """One notification for the system group when its worst counted
+    finding changes, not one per finding."""
+    sysrec = store.get("system") or {}
+    if not st["system"]["scan"] or not sysrec.get("supported"):
         return
     counted = [f for f in findings(store, st) if f["group"] == "system"
                and f["counted"] and not f["accepted"]]
     worst = [f for f in counted if f["band"] in ("high", "critical")]
     top = worst[0]["key"] if worst else ""
-    if worst and top != sysrec["top_notified"]:
+    if worst and top != sysrec.get("top_notified"):
         f = worst[0]
         bus.notify("vulns", "System packages: %d known high or critical "
                    "vulnerabilit%s" % (len(worst),
@@ -661,8 +875,8 @@ def _scan_system(store: dict, st: dict, reason: str):
                    "On %s. The worst is %s in %s %s (%s)%s. Fixing a system "
                    "package takes an administrator; AI-Paladin does not "
                    "install or upgrade system packages."
-                   % (dist["name"], f["cve"], f["name"], f["version"],
-                      severity_text(f),
+                   % (sysrec.get("distribution"), f["cve"], f["name"],
+                      f["version"], severity_text(f),
                       ", fixed in %s" % f["fixed"] if f["fixed"] else ""),
                    severity="warning", band=f["band"], score=f["score"])
     sysrec["top_notified"] = top
@@ -823,7 +1037,8 @@ def findings(store: dict = None, st: dict = None) -> list:
             continue
         for vid in (store["packages"].get(item["key"]) or {}).get("ids") or []:
             rec = store["records"].get(vid)
-            if not rec or rec.get("withdrawn"):
+            # not read yet, or unreadable: counted by unread(), not shown
+            if not rec or rec.get("withdrawn") or rec.get("_missing"):
                 continue
             out.append(_finding(item, rec, store.get("accepted") or {}))
     if st["system"]["scan"]:
@@ -841,9 +1056,11 @@ def findings(store: dict = None, st: dict = None) -> list:
 
 
 def chip(found: list, store: dict, st: dict, word: str = "CVE",
-         enabled: bool = None) -> dict:
+         enabled: bool = None, unread: int = 0) -> dict:
     """A top-bar chip: the highest score among open findings. Always
-    words, never colour alone. `store` needs "scanned_at" and "stale"."""
+    words, never colour alone. `store` needs "scanned_at" and "stale".
+    While matched records are still unread it never says "none known":
+    their severity is not known yet."""
     enabled = st["enabled"] if enabled is None else enabled
     if not enabled:
         return {"state": "off", "label": "%s not scanned" % word, "band": "",
@@ -858,6 +1075,17 @@ def chip(found: list, store: dict, st: dict, word: str = "CVE",
     n_acc = len(found) - len(open_)
     tail = ", %d accepted" % n_acc if n_acc else ""
     stale = store.get("stale") or ""
+    if not open_ and unread:
+        return {"state": "reading", "band": "", "score": None,
+                "accepted": n_acc, "stale": stale,
+                "label": "%s %d not read yet%s" % (word, unread, tail),
+                "title": "The database matched %d record%s that %s not been "
+                         "read yet, so how severe they are is not known. "
+                         "This is not a clean result."
+                         % (unread, "" if unread == 1 else "s",
+                            "has" if unread == 1 else "have")}
+    if unread:
+        tail += ", %d not read yet" % unread
     if not open_:
         label, band, score = "%s none known%s" % (word, tail), "none", None
     else:
@@ -879,17 +1107,21 @@ def chip(found: list, store: dict, st: dict, word: str = "CVE",
 def state() -> dict:
     """Everything the panel shows. Reads the store; sends nothing."""
     st = settings()
-    store = load()
-    every = findings(store, st) if st["enabled"] else []
+    store = view()
+    every = _found(store, st) if st["enabled"] else []
     found = [f for f in every if f["group"] == "project"]
     allowed, why = query_allowed()
     checked = set(store["packages"])
     inv = store.get("inventory") or []
     held = set(store.get("withheld") or [])
-    project_chip = chip(found, store, st)
-    system = system_state(store, st, every)
+    n_proj, n_sys = unread(store, st) if st["enabled"] else (0, 0)
+    project_chip = chip(found, store, st, unread=n_proj)
+    system = system_state(store, st, every, n_sys)
     return {
         "system": system,
+        # Records still being read in the background, or None.
+        "reading": _state["reading"],
+        "own_skipped": store.get("own_skipped", 0),
         # Two scores side by side, so that a long-standing system finding
         # cannot hide a new project one.
         "chip_label": "%s \u00b7 %s" % (project_chip["label"],
@@ -912,6 +1144,7 @@ def state() -> dict:
                    "packages": len(inv),
                    "not_checked": sum(1 for i in inv if i["key"] not in checked
                                       and i["name"] not in held),
+                   "unread": n_proj,
                    "withheld": len(held)},
         "withheld": sorted(held),
         "source": {"name": "OSV.dev", "host": osv.HOST,
@@ -922,14 +1155,17 @@ def state() -> dict:
     }
 
 
-def system_state(store: dict = None, st: dict = None, every: list = None) -> dict:
+def system_state(store: dict = None, st: dict = None, every: list = None,
+                 n_unread: int = None) -> dict:
     """The System group of the panel, and the second half of the chip."""
     st = st or settings()
-    store = store or load()
+    store = store or view()
+    if n_unread is None:
+        n_unread = unread(store, st)[1] if st["enabled"] else 0
     sysrec = store.get("system") or {}
     on = st["enabled"] and st["system"]["scan"]
     if every is None:
-        every = findings(store, st) if st["enabled"] else []
+        every = _found(store, st) if st["enabled"] else []
     found = [f for f in every if f["group"] == "system"] if on else []
     # what counts first, each part worst first
     found = [f for f in found if f["counted"]] + \
@@ -942,7 +1178,8 @@ def system_state(store: dict = None, st: dict = None, every: list = None) -> dic
              "title": "Not scanned on this distribution: %s."
                       % (sysrec.get("why") or "it is not one this version scans")}
     else:
-        c = chip(counted, sysrec, st, word="system", enabled=on)
+        c = chip(counted, sysrec, st, word="system", enabled=on,
+                 unread=n_unread if on else 0)
     checked = set(store["packages"])
     inv = sysrec.get("inventory") or []
     held = set(sysrec.get("withheld") or [])
@@ -955,8 +1192,12 @@ def system_state(store: dict = None, st: dict = None, every: list = None) -> dic
         "refreshed_at": sysrec.get("refreshed_at"),
         "stale": sysrec.get("stale") or "",
         "kernel_note": sysrec.get("kernel_note") or "",
-        "chip": c, "findings": found,
+        "chip": c,
+        # the worst ones; a machine can have thousands with no fix
+        "findings": found[:SYSTEM_FINDINGS_SHOWN],
+        "findings_total": len(found),
         "counts": {"open": sum(1 for f in counted if not f["accepted"]),
+                   "unread": n_unread if on else 0,
                    "accepted": sum(1 for f in found if f["accepted"]),
                    "no_fix": sum(1 for f in found if not f["counted"]),
                    "installed": sysrec.get("installed", 0),

@@ -424,6 +424,24 @@ ROADMAP):
   off: the chip showed `CVE 9.8 critical`, and after the worst package was
   moved to its fixed version it dropped to `CVE 7.5 high`.
 
+**Tried on Rob's machine, 2026-11-30** (Ubuntu 24.04, everything on).
+The first real scan found two defects, both fixed on `feature/v0.5.0`:
+the system group said "none known" with about 11,200 matched records
+unread, and 80 Ubuntu-packaged Python libraries were judged by their PyPI
+version numbers. After the fix: 80 left to the system scan, the project
+group down from 129 findings to 9 (all for the running Ollama), and the
+system records read in the background with the count shown.
+
+**Planned for v0.5.0, not built: scan depth.** After that scan Rob decided
+(2026-11-30) that the default should not send the whole system package
+list: a preference with `mod-scan` (the default: project, package log,
+AI-Paladin's own packages; no system packages) and `full-sys-scan` (weekly);
+four scan buttons; and a green "Suggest fixable" button that prepares every
+fix and applies nothing. The plan, its todo list (steps 16 to 24) and five
+open questions are in `ai-paladin/docs/ROADMAP.md` section 10, "Scan
+depth". **v0.5.0 should not be released until this is built, or Rob says
+otherwise**: as built today the system scan is still on by default.
+
 **Not checked: for Rob, on a running router**
 
 1. Open Vulnerabilities in a browser against real data: Scan now, Explore,
