@@ -885,6 +885,31 @@ This is the "peer identity, not peer address" point from section 5, made a
 requirement rather than a later hardening. The trusted-network list and the
 endpoint credentials are protected paths an agent cannot edit.
 
+### Future (beyond v0.6.0)
+
+Noted 2026-11-30 at Rob's request. Not scheduled; recorded so v0.5.0 and
+v0.6.0 do not foreclose it.
+
+- **Other on-prem AIs on other LAN machines.** More than one on-prem
+  endpoint, each named in config, with a per-bot choice of which one to
+  use. The model-origin and licence rules apply to each endpoint's models
+  exactly as they do on-device, and the keyword gate still runs on the
+  developer's machine before any LAN hop.
+- **A dedicated, shared large AI server for several developers.** The
+  pooled box from section 3: one large machine (for example at
+  `198.51.100.10`, placeholder) serving a team. Each developer has their own
+  token, so use and audit are per developer, not per address; a fair-share
+  queue so one developer cannot starve the rest; and no developer's prompts
+  or files are visible to another through the server.
+- **The trusted-subnet model, everywhere.** The trusted-networks list from
+  v0.6.0 is the single definition of on-prem for every feature that reaches
+  another machine, including the named-command tool above. Physical location
+  and "same switch" never count.
+- **Per-endpoint auth, always.** No endpoint is trusted by address alone:
+  each needs its own token and/or TLS, and mutual TLS is the end state
+  (section 5, "peer identity, not peer address"). An endpoint that loses its
+  credential is refused, not downgraded.
+
 ---
 
 ## Scope note
