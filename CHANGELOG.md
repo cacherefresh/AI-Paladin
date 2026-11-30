@@ -38,7 +38,7 @@ release branch bumps it.
   router from starting. Gitignored and never packaged; a placeholder-only
   example ships as `router/policy.local.example.yaml`.
 - The dashboard, the VS Code status bar and `ai-paladin --where` show the
-  five postures in order. "Air-gapped machines" in the docs is now
+  five postures in order. The offline-install heading in the docs is now
   "Offline machines".
 
 **Not changed**

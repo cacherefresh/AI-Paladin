@@ -5,7 +5,7 @@ The current work queue for ℂacheℝefresh's AI-Paladin, so any tool
 Shared conventions are in [AGENTS.md](AGENTS.md). Update this file
 when the queue changes.
 
-Last updated: 2026-11-29, America/New_York.
+Last updated: 2026-11-30, America/New_York.
 
 Agents do not merge pull requests and do not publish packages. Rob
 reviews and merges, and only Rob uploads to TestPyPI, PyPI, a PPA or
@@ -319,6 +319,27 @@ Two things to watch:
 - **No second upload of a version.** A TestPyPI redo uses
   `prerelease=rc1`, never a `VERSION` change. Do not pass
   `prerelease` on a tag.
+
+### (j) v0.5.0: off-grid posture, sovereign redefined (PR open)
+
+Branch `feature/v0.5.0-off-grid-posture`, cut from `development`
+(2026-11-30), PR into `development`, label `v0.5.0 release target`. What
+is in it: `CHANGELOG.md` 0.5.0 and `docs/ROADMAP.md`, "Postures and the
+trusted network". Open for Rob:
+
+1. Review the gate changes: `router/policy.yaml` (the `off-grid` and new
+   `sovereign` modes, `posture_schema: 2`, the `posture.migrated` topic,
+   comments) and `ai_paladin/security/egress_guard.py` (the allowlist
+   scope). Rob merges; bots never do.
+2. Under sovereign, model downloads and `ai-paladin setup` stay refused,
+   as under off-grid. Say if sovereign should allow them.
+3. The configuration manual (`USER_CONFIG/latest/`, v0.4.0) still
+   describes four postures. It is incremented with the version bump on
+   the release branch, per "Documentation home and frozen versions" in
+   `AGENTS.md`.
+4. `docs/ROADMAP.md` section 10 (package log) is on another branch; the
+   new postures section sits just before "Scope note", so a merge of both
+   may need a hand-resolved conflict there.
 
 ## How to run the tests
 
