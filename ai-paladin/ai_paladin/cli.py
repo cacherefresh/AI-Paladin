@@ -444,8 +444,9 @@ def main(argv=None) -> int:
             return _where()
         from ai_paladin.server import app
     except OverlayError as exc:
-        print("ai-paladin: refusing to start - your keywords overlay cannot be "
-              "applied:\n  %s" % exc, file=sys.stderr)
+        print("ai-paladin: refusing to start - your keywords overlay or "
+              "policy.local.yaml cannot be applied:\n  %s" % exc,
+              file=sys.stderr)
         return 2
     app.main()
     return 0

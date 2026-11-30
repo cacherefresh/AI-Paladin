@@ -30,6 +30,13 @@ dist/
 # default; this file is one machine's override and describes that machine.
 ai-paladin/config/local_models.yaml
 
+# One machine's narrow-only policy override (ai_paladin/router/postures.py).
+# It may name real hosts, so it never goes into this public repository. The
+# committed, placeholder-only example is ai-paladin/router/policy.local.example.yaml.
+policy.local.yaml
+ai-paladin/config/policy.local.yaml
+ai-paladin/router/policy.local.yaml
+
 # Sign-in accounts for the on-prem model's read/write internet mode
 # (nodes/web_tools.py). Secrets, per machine, written by a person.
 ai-paladin/config/web_accounts.yaml

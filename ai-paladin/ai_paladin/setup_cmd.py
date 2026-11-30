@@ -17,8 +17,8 @@ WHAT IT WILL AND WILL NOT DO
     ~/.local/share/ai-paladin/ollama, from the official release archive.
     Where a system-wide install or a system service is involved, it prints
     the command for an administrator and stops there.
-  - Nothing is downloaded when policy.yaml pins the node to a sealed
-    (sovereign) posture.
+  - Nothing is downloaded when policy.yaml pins the node to the off-grid
+    or sovereign posture.
   - The checksum it verifies comes from the same publisher as the archive:
     it shows the download is complete and matches what was published. It is
     not a signature, and it does not prove who published it.
@@ -83,10 +83,14 @@ class Console:
 # ---------------------------------------------------------------------------
 
 def sealed_by_policy(policy: dict):
-    """The pinned sealed posture's id, or None."""
+    """The pinned posture's id when it is off-grid or sovereign (no
+    downloads in either), or None. A pre-v0.5.0 'sovereign' is read as
+    'off-grid' first (ai_paladin/router/postures.py)."""
+    from ai_paladin.router import postures
+    policy, _ = postures.migrate(policy)
     lock = (policy.get("defaults") or {}).get("lock_mode")
     for mode in policy.get("modes") or []:
-        if mode.get("id") == lock and mode.get("seal_egress"):
+        if mode.get("id") == lock and postures.blocks_bigai(mode):
             return lock
     return None
 
@@ -329,7 +333,7 @@ def main(argv=None, console: Console = None) -> int:
                     "(defaults.lock_mode in policy.yaml).\n  Nothing may be "
                     "fetched from outside it, so setup downloads nothing.\n  "
                     "Bring Ollama and the models in by hand (see "
-                    "docs/MODELS.md, 'Air-gapped machines')." % sealed)
+                    "docs/MODELS.md, 'Offline machines')." % sealed)
         return 1
 
     # -- Ollama ------------------------------------------------------------

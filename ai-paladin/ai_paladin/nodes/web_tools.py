@@ -435,6 +435,11 @@ class WebSession:
         # these hosts and their subdomains (behavioral rule unknown-egress).
         self.allow_domains = [str(d).lower().strip(".")
                               for d in (ia.get("allow_domains") or [])]
+        # policy.local.yaml may narrow the list further (never widen it):
+        # a host must also be on this filter. None = no filter.
+        local = ia.get("allow_domains_local")
+        self.allow_local = (None if local is None else
+                            [str(d).lower().strip(".") for d in local])
         # behavioral rule fence-probing: too many refusals stop the web tools
         self.blocked = 0
         self.max_blocked = monitors.max_blocked()
@@ -479,10 +484,10 @@ class WebSession:
         if self.mode == "off":
             self._block(tool, "internet access is off (no-external-network-io)",
                         "web_tools#method")
-        if egress_guard.is_armed():
-            self._block(tool, "the sovereign posture is armed - no "
+        if egress_guard.is_sealed():
+            self._block(tool, "the off-grid posture is armed - no "
                         "destination outside this machine is reachable",
-                        "egress_guard#sovereign")
+                        "egress_guard#off-grid")
 
     def _check_method(self, method: str, what: str):
         """The policy.yaml method allowlist. Runs before any connection."""
@@ -534,10 +539,35 @@ class WebSession:
             self._block(what, "scheme %r is not http(s)" % u.scheme,
                         "web_tools#destination")
         host = u.hostname or ""
+        if egress_guard.is_sealed():
+            self._block(what, "the off-grid posture is armed - no "
+                        "destination outside this machine is reachable",
+                        "egress_guard#off-grid")
+        scoped = egress_guard.allowlist()
+        if scoped is not None:
+            # sovereign: the guard's list, fixed when the posture was armed.
+            # EMPTY means no host at all - not "any host" as it does outside
+            # sovereign.
+            allow, narrow = scoped
+            if not allow:
+                self._block(what, "the sovereign posture is armed and "
+                            "internet_access.allow_domains is empty, so no "
+                            "host may be reached", "posture#sovereign")
+            if not egress_guard.host_allowed(host, allow, narrow):
+                self._block(what, "%s is not on internet_access.allow_domains "
+                            "- the sovereign posture allows only listed "
+                            "hosts (%s)" % (host, ", ".join(allow)),
+                            "posture#sovereign")
         if self.allow_domains and not _host_on(host, self.allow_domains):
             self._block(what, "%s is not on internet_access.allow_domains "
                         "(%s)" % (host, ", ".join(self.allow_domains)),
                         "policy.yaml#allow_domains")
+        if self.allow_local is not None and not _host_on(host,
+                                                         self.allow_local):
+            self._block(what, "%s is not on policy.local.yaml's "
+                        "allow_domains (%s)"
+                        % (host, ", ".join(self.allow_local) or "none"),
+                        "policy.local.yaml#allow_domains")
         try:
             port = u.port or (443 if u.scheme == "https" else 80)
         except ValueError:

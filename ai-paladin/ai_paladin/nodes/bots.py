@@ -158,11 +158,20 @@ def _save(state: dict):
 
 
 def policy() -> dict:
+    """policy.yaml as the router reads it: a pre-v0.5.0 'sovereign' read as
+    'off-grid', narrowed by policy.local.yaml (ai_paladin/router/postures.py)."""
     def build():
+        from ai_paladin.router import postures
         try:
-            return config_layers.load_whole("policy.yaml")[0]
+            raw = config_layers.load_whole("policy.yaml")[0]
         except (OSError, yaml.YAMLError, ValueError):
             return {}
+        try:
+            return postures.prepare(raw, paths.user_config(postures.LOCAL_FILE))[0]
+        except (OSError, ValueError):
+            # The router refuses to start on a bad override; here, keep at
+            # least the migration so nothing reads looser than it should.
+            return postures.migrate(raw)[0]
     return _cached("policy", 2.0, build)
 
 

@@ -8,15 +8,15 @@ it is: NEVER UNASKED. A download happens only when
   - the request echoes a single-use confirmation the server issued for that
     exact model (api_guard.CONFIRMATIONS), after the person was shown its
     size and where it comes from, and
-  - the sovereign posture is not armed, and
+  - neither the off-grid nor the sovereign posture is armed, and
   - the model passes the same licence and origin rules as selecting it.
 
 Nothing here runs at start-up, on a timer, or because a model is missing.
 
 WHO REACHES THE INTERNET. The router asks the local Ollama (loopback) to
 pull; Ollama makes the outbound connection to its registry. That traffic is
-outside the router's process-level egress guard, which is why the sovereign
-posture is checked here in code, before Ollama is asked. A person running
+outside the router's process-level egress guard, which is why the posture
+is checked here in code, before Ollama is asked. A person running
 `ollama pull` in a terminal is not stopped by any of this.
 
 Every request, refusal, completion and failure is written to the audit log
@@ -68,8 +68,10 @@ def request(data: dict, actor: str, start=True) -> dict:
     tag = m["id"]
     if egress_guard.is_armed():
         _refuse(PermissionError, tag,
-                "the sovereign posture is armed - nothing may be fetched from "
-                "outside this machine", actor, "critical")
+                "the %s posture is armed - nothing may be fetched from "
+                "outside this machine"
+                % ("off-grid" if egress_guard.is_sealed() else "sovereign"),
+                actor, "critical")
     if not m.get("license_ok"):
         _refuse(ValueError, tag, "licence %s is not on the catalog's allowlist"
                 % m.get("license"), actor)

@@ -14,11 +14,11 @@ from typing import Dict, List
 
 import yaml
 
-from ai_paladin.router import rules
+from ai_paladin.router import postures, rules
 from ai_paladin.router.rules import Match
 
 from ai_paladin import config_layers
-from ai_paladin.paths import BASE, shipped
+from ai_paladin.paths import BASE, shipped, user_config
 
 # Files we will read from a corpus when staging a payload.
 TEXT_EXT = {".py", ".js", ".ts", ".go", ".java", ".rs", ".rb", ".c", ".h",
@@ -65,9 +65,15 @@ class Config:
         # leaves the previous, working rules in force.
         keywords, kw_report = config_layers.load_keywords()
         policy, policy_src = config_layers.load_whole("policy.yaml")
+        # v0.5.0: a pre-v0.5.0 'sovereign' is read as 'off-grid', and the
+        # local override (policy.local.yaml) may only narrow. Both in
+        # ai_paladin/router/postures.py; an override that would widen raises.
+        policy, postures_report = postures.prepare(
+            policy, user_config(postures.LOCAL_FILE))
         self.keywords, self.policy = keywords, policy
         self.policy_path = policy_src["path"]
-        self.report = {"keywords": kw_report, "policy": policy_src}
+        self.report = {"keywords": kw_report, "policy": policy_src,
+                       "postures": postures_report}
         self.groups = self.keywords.get("protected_terms", [])
         self.protected_paths = self.keywords.get("protected_paths", [])
         self.modes = {m["id"]: m for m in self.policy.get("modes", [])}

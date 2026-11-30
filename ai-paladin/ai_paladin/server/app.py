@@ -29,7 +29,7 @@ Endpoints
     POST /api/bots              change a bot, the GPU switch, K/V cache type,
                                 or the model-origin rule
     POST /api/models/pull       download one model, after a confirmation;
-                                refused while the sovereign posture is armed
+                                refused while off-grid or sovereign is armed
     POST /api/workspace         register the editor's project folder as a corpus
     POST /api/edits/result      the editor reports what a person did with a
                                 proposed edit (the router never writes files)
@@ -57,6 +57,7 @@ from ai_paladin.nodes import ollama_worker
 from ai_paladin.nodes import web_tools
 from ai_paladin.router import dispatch
 from ai_paladin.router import origin
+from ai_paladin.router import postures
 from ai_paladin.nodes.subagents import Org
 from ai_paladin.security import egress_guard
 from ai_paladin.server import api_guard
@@ -94,17 +95,45 @@ PALETTE = {
 _pending = {}
 _pending_lock = threading.Lock()
 
-# Current posture of the NODE, not of a request. Selecting the sovereign mode
-# seals the whole process, the way selecting a firewall rule changes the
-# firewall rather than one packet.
+# Current posture of the NODE, not of a request. Selecting off-grid seals the
+# whole process, and sovereign scopes it to the allowlist, the way selecting
+# a firewall rule changes the firewall rather than one packet.
 _posture_lock = threading.Lock()
 _posture = {"mode": None}
 
 
 def locked_mode():
-    """Operator pin from policy.yaml. None means the mode bar is live."""
-    lm = CFG.policy.get("defaults", {}).get("lock_mode")
+    """Operator pin from policy.yaml (or policy.local.yaml, which can only
+    narrow it). None means the mode bar is live."""
+    lm = postures.resolve(CFG.policy.get("defaults", {}).get("lock_mode"),
+                          CFG.modes)
     return lm if lm in CFG.modes else None
+
+
+def sovereign_allowlist():
+    """(allow, narrow) for the sovereign scope: policy.yaml's
+    internet_access.allow_domains, and policy.local.yaml's narrowing filter
+    (None when there is none)."""
+    ia = CFG.policy.get("internet_access", {}) or {}
+    narrow = ia.get("allow_domains_local")
+    return (postures.norm_domains(ia.get("allow_domains")),
+            None if narrow is None else postures.norm_domains(narrow))
+
+
+def _apply_guard(mode_id: str, mode: dict, actor: str, was=None):
+    """Arm, re-scope or disarm the egress guard for a posture."""
+    if postures.is_off_grid(mode):
+        egress_guard.arm("Mode '%s' selected by %s." % (mode_id, actor),
+                         actor=actor, scope=egress_guard.SCOPE_LOOPBACK,
+                         posture=mode_id)
+    elif mode.get("block_bigai"):
+        allow, narrow = sovereign_allowlist()
+        egress_guard.arm("Mode '%s' selected by %s." % (mode_id, actor),
+                         actor=actor, scope=egress_guard.SCOPE_ALLOWLIST,
+                         allow=allow, narrow=narrow, posture=mode_id)
+    elif egress_guard.status()["armed"]:
+        egress_guard.disarm("Mode changed %s -> %s by %s. Egress is available "
+                            "again." % (was, mode_id, actor), actor=actor)
 
 
 def set_posture(mode_id: str, actor: str = "ui") -> dict:
@@ -113,6 +142,7 @@ def set_posture(mode_id: str, actor: str = "ui") -> dict:
     Both transitions are audited; lifting the perimeter is logged louder than
     raising it, because it is the one an auditor will ask about.
     """
+    mode_id = postures.resolve(mode_id, CFG.modes)
     mode = CFG.modes.get(mode_id)
     if not mode:
         raise ValueError("unknown mode %r" % mode_id)
@@ -127,13 +157,24 @@ def set_posture(mode_id: str, actor: str = "ui") -> dict:
     if not changed:
         return posture_state()
 
-    want_sealed = bool(mode.get("seal_egress"))
-    if want_sealed:
-        egress_guard.arm("Mode '%s' selected by %s." % (mode_id, actor),
-                         actor=actor)
-    elif egress_guard.status()["armed"]:
-        egress_guard.disarm("Mode changed %s -> %s by %s. Egress is available "
-                            "again." % (was, mode_id, actor), actor=actor)
+    try:
+        _apply_guard(mode_id, mode, actor, was)
+    except egress_guard.EgressBlocked:
+        # Fail closed: the posture was not entered, so do not report it.
+        with _posture_lock:
+            _posture["mode"] = was
+        raise
+    if mode.get("block_bigai") and not postures.is_off_grid(mode):
+        # The new sovereign is a deliberate choice: say what it allows.
+        allow, narrow = sovereign_allowlist()
+        bus.notify("posture.sealed", "Sovereign posture chosen",
+                   "Chosen by %s (was %s). BIG-AI is blocked. The on-prem "
+                   "model's internet access setting applies, %s."
+                   % (actor, was,
+                      "to %s only" % ", ".join(allow) if allow else
+                      "but internet_access.allow_domains is empty, so no "
+                      "host may be reached"),
+                   severity="warning", actor=actor, posture=mode_id)
     return posture_state()
 
 
@@ -142,19 +183,30 @@ def posture_state() -> dict:
     with _posture_lock:
         mode_id = _posture["mode"]
     mode = CFG.modes.get(mode_id, {})
+    if g["armed"] and g["scope"] == egress_guard.SCOPE_ALLOWLIST:
+        scope = ("loopback plus allow_domains: %s" % ", ".join(g["allow"])
+                 if g["allow"] else
+                 "loopback only (sovereign with an empty allow_domains)")
+    else:
+        scope = "loopback only (127.0.0.0/8, ::1, AF_UNIX)"
     return {
         "mode": mode_id,
-        "sealed": bool(mode.get("seal_egress")),
+        "sealed": postures.is_off_grid(mode),
+        "bigai_blocked": postures.blocks_bigai(mode),
+        "order": [m for m in postures.ORDER if m in CFG.modes],
         "lock_mode": locked_mode(),
+        "migrated": list(CFG.report.get("postures", {}).get("migrated", [])),
         "guard": {
             "installed": g["installed"],
             "verified": g["verified"],
             "armed": g["armed"],
+            "posture_scope": g["scope"],
+            "allow": list(g["allow"]),
             "since": g["since"],
             "reason": g["reason"],
             "blocks": g["blocks"],
             "last_block": g["last_block"],
-            "scope": "loopback only (127.0.0.0/8, ::1, AF_UNIX)",
+            "scope": scope,
             "self_test": g["self_test"],
         },
     }
@@ -251,14 +303,25 @@ def effective_internet(protected: bool = False, sealed: bool = False) -> dict:
     with _onprem_lock:
         chosen = _onprem["internet"] or "off"
         toggles = dict(_onprem["toggles"])
-    if sealed or egress_guard.is_armed():
+    scoped = egress_guard.allowlist()
+    if sealed or egress_guard.is_sealed():
         out = {"mode": "off", "chosen": chosen,
-               "why": "sovereign posture is armed - no external network"}
+               "why": "off-grid posture is armed - no external network"}
+    elif scoped is not None and not scoped[0]:
+        out = {"mode": "off", "chosen": chosen,
+               "why": "sovereign posture with an empty "
+                      "internet_access.allow_domains - no host may be reached"}
     elif protected and chosen == "readwrite":
         out = {"mode": "read", "chosen": chosen,
                "why": "protected-IP task - read/write lowered to read-only"}
     else:
         out = {"mode": chosen, "chosen": chosen, "why": ""}
+    if scoped is not None and scoped[0] and out["mode"] != "off":
+        out["allow_domains"] = list(scoped[0])
+        out["why"] = ("; ".join(w for w in (out["why"],
+                      "sovereign posture - web limited to "
+                      "internet_access.allow_domains (%s)"
+                      % ", ".join(scoped[0])) if w))
     # The task's receipt records the toggles and the resulting method list,
     # so the audit trail says exactly what the model could send.
     out["toggles"] = toggles
@@ -800,6 +863,7 @@ class Handler(BaseHTTPRequestHandler):
         # --- posture change. Arms or disarms the egress guard. -----------
         if p == "/api/posture":
             want = data.get("mode")
+            want = postures.resolve(want, CFG.modes)
             pinned = locked_mode()
             if pinned and want != pinned:
                 bus.notify("posture.released" if want else "agent.error",
@@ -947,7 +1011,7 @@ class Handler(BaseHTTPRequestHandler):
             # The mode bar is a UI affordance; the pin is enforced here, where
             # a hand-rolled curl lands too.
             pinned = locked_mode()
-            requested = data.get("mode", "slow")
+            requested = postures.resolve(data.get("mode", "slow"), CFG.modes)
             if pinned and requested != pinned:
                 return self._send(409, {"error": "posture is pinned to '%s'"
                                                  % pinned, "lock_mode": pinned})
@@ -1024,7 +1088,8 @@ class Handler(BaseHTTPRequestHandler):
                                severity="critical", task_id=task_id)
                     metrics.record_block()
                     return self._send(409, {
-                        "error": "sovereign posture is armed; egress refused",
+                        "error": "%s posture is armed; BIG-AI refused"
+                                 % (posture_state()["mode"] or "off-grid"),
                         "task_id": task_id, "posture": posture_state()})
                 metrics.record_egress(entry["decision"].get("staged", {}),
                                       approved=True, task_id=task_id)
@@ -1058,6 +1123,15 @@ class Handler(BaseHTTPRequestHandler):
                            "%s. The previous rules are still in force." % exc,
                            severity="critical")
                 return self._send(400, {"ok": False, "error": str(exc)})
+            # A changed allowlist reaches the guard now, not at next boot.
+            cur = posture_state()["mode"]
+            if cur in CFG.modes:
+                try:
+                    _apply_guard(cur, CFG.modes[cur], self._actor(), cur)
+                except egress_guard.EgressBlocked as exc:
+                    bus.notify("agent.error", "Posture not re-applied",
+                               str(exc), severity="critical")
+            report_postures(CFG.report.get("postures", {}))
             bus.notify("routing.local", "Rules reloaded",
                        "keywords.yaml and policy.yaml re-read from disk. "
                        "%d protected terms active." % CFG.term_count(),
@@ -1101,12 +1175,52 @@ def boot_guard() -> dict:
     offline with it.
 
     If the test fails the guard is left unverified and arm() refuses, so the
-    sovereign mode becomes unavailable rather than unenforced. Claiming a
+    off-grid and sovereign become unavailable rather than unenforced. Claiming a
     perimeter you have not demonstrated is the failure mode this whole
     product exists to argue against.
     """
     egress_guard.install()
     return egress_guard.self_test()
+
+
+def report_postures(report: dict) -> list:
+    """
+    Audit what ai_paladin/router/postures.py did to policy.yaml: a pre-v0.5.0
+    'sovereign' read as 'off-grid', and what policy.local.yaml narrowed.
+    Returns the lines for the boot banner.
+    """
+    lines = []
+    migrated = report.get("migrated") or []
+    if migrated:
+        src = CFG.report.get("policy", {}).get("path", "policy.yaml")
+        body = ("%s predates v0.5.0 (no posture_schema: 2), when 'sovereign' "
+                "meant what 'off-grid' means now. It is read the old way so "
+                "the upgrade does not loosen it: %s. The file was not "
+                "changed. To choose the new sovereign (BIG-AI blocked, web "
+                "by allowlist), update the file and add posture_schema: 2."
+                % (src, "; ".join(migrated)))
+        bus.notify("posture.migrated", "Pre-v0.5.0 sovereign read as off-grid",
+                   body, severity="warning", file=src, changes=migrated)
+        lines += ["MIGRATED  %s" % m for m in migrated]
+    if report.get("local"):
+        changes = report.get("local_changes") or []
+        bus.notify("routing.local", "Local policy override applied",
+                   "%s narrows policy.yaml: %s." %
+                   (report["local"], "; ".join(changes) or "no changes"),
+                   severity="info", file=report["local"], changes=changes)
+        lines.append("local     %s (narrow only): %s"
+                     % (report["local"], "; ".join(changes) or "no changes"))
+    pinned = locked_mode()
+    if pinned == "sovereign":
+        allow, _ = sovereign_allowlist()
+        bus.notify("posture.sealed", "Node pinned to sovereign",
+                   "defaults.lock_mode is 'sovereign' in a posture_schema 2 "
+                   "policy: an explicit choice. BIG-AI is blocked; the on-prem "
+                   "model's internet access applies %s."
+                   % ("to %s only" % ", ".join(allow) if allow else
+                      "to no host (allow_domains is empty)"),
+                   severity="warning", posture="sovereign")
+    return lines
 
 
 def config_state() -> dict:
@@ -1237,9 +1351,14 @@ def main():
         print("            [%s] %-18s %s"
               % ("ok" if c["passed"] else "XX", c["check"], c["detail"]))
     if not guard["passed"]:
-        print("            sovereign mode UNAVAILABLE - guard unverified")
+        print("            off-grid and sovereign UNAVAILABLE - guard "
+              "unverified")
     print("  posture   %s" % ("PINNED to '%s' by defaults.lock_mode" % pinned
                               if pinned else "selectable, every change audited"))
+    print("            order: %s" % " > ".join(
+        m for m in postures.ORDER if m in CFG.modes))
+    for line in report_postures(CFG.report.get("postures", {})):
+        print("            %s" % line)
     print("  " + "-" * 52)
     print("  http://localhost:%d\n" % PORT)
 
