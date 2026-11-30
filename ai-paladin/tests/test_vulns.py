@@ -839,7 +839,33 @@ class FindingsTests(_Base):
         self.assertEqual([f["band"] for f in st["findings"]], ["low", "unscored"])
         self.assertEqual(vulns.severity_text(st["findings"][1]), "unscored")
         vulns.accept(st["findings"][0]["key"], "accepted", "low and local only", "t")
-        self.assertEqual(vulns.state()["chip"]["label"], "CVE unscored, 1 accepted")
+        self.assertEqual(vulns.state()["chip"]["label"],
+                         "CVE 1 unscored known, 1 accepted")
+
+    def test_a_score_leads_and_unscored_ones_are_named_beside_it(self):
+        # Rob, 2026-11-30: an unscored finding beside a 10 must still show
+        # that at least a 10 is known, and that unscored ones are too.
+        self.log("ten", "1.0.0")
+        self.know("ten", "1.0.0", "GHSA-ten",
+                  "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H")      # 10.0
+        for n in ("u1", "u2"):
+            self.log(n, "1.0.0")
+            self.know(n, "1.0.0", "X-" + n)                           # unscored
+        st = vulns.scan("manual")
+        self.assertEqual(st["chip"]["label"],
+                         "CVE 10.0 critical (+2 unscored known)")
+        self.assertEqual((st["chip"]["band"], st["chip"]["score"]),
+                         ("critical", 10.0))
+        self.log("rated", "1.0.0")
+        self.know("rated", "1.0.0", "GHSA-rated", rating="HIGH")
+        ten = next(f for f in st["findings"] if f["name"] == "ten")
+        vulns.accept(ten["key"], "accepted", "not reachable here", "t")
+        store = vulns.load()
+        store["manual_at"] = 0
+        vulns.save(store)
+        st = vulns.scan("manual")
+        self.assertEqual(st["chip"]["label"], "CVE high (advisory rating) "
+                         "(+2 unscored known), 1 accepted")
 
     def test_a_scope_switched_off_hides_its_findings(self):
         self.five()

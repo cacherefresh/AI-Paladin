@@ -1105,12 +1105,19 @@ def chip(found: list, store: dict, st: dict, word: str = "CVE",
     else:
         top = open_[0]
         band, score = top["band"], top["score"]
+        # The chip leads with the worst finding that HAS a score or a
+        # rating, in its colour, and says when unscored ones are known as
+        # well: an unscored finding beside a 10 must not hide the 10, nor
+        # be hidden by it.
+        n_un = sum(1 for f in open_ if f["band"] == cvss.UNSCORED)
+        also = " (+%d unscored known)" % n_un if n_un else ""
         if score is not None:
-            label = "%s %.1f %s%s" % (word, score, band, tail)
+            label = "%s %.1f %s%s%s" % (word, score, band, also, tail)
         elif band != cvss.UNSCORED:
-            label = "%s %s (%s)%s" % (word, band, top["severity_source"], tail)
+            label = "%s %s (%s)%s%s" % (word, band, top["severity_source"],
+                                        also, tail)
         else:
-            label = "%s unscored%s" % (word, tail)
+            label = "%s %d unscored known%s" % (word, n_un, tail)
     if stale:
         label += " (not refreshed)"
     return {"state": "found" if open_ else "none", "label": label,
