@@ -725,6 +725,12 @@ def _log(record: dict):
 # after the decision is made, and any error in it is written to hooks.jsonl
 # and otherwise ignored. v0.5.0 does not stop a vulnerable install; it
 # records it. (The install guard is planned for v0.6.0.)
+#
+# For a version named exactly in the command, the hook asks the running
+# router what the vulnerability database knows (bus/packages.py,
+# ask_router; loopback only) and writes the score and `would_block_at` on
+# the log line. A known-critical pinned install that the rules allow is
+# still allowed.
 
 MAX_MANIFEST_LINES = 300        # packages logged from one requirements file
 
@@ -743,33 +749,66 @@ def log_packages(call: dict, blocked: bool, rule: str = None,
     outcome = "blocked" if blocked else "allowed"
     extra = {"rule": rule, "reason": (reason or "")[:300]} if blocked else {}
     venv = os.environ.get("VIRTUAL_ENV") or ""
-    written, later = [], []
-
-    def one(f, name, version, **more):
-        written.append(packages.record(
-            "big-ai", "hook:Bash", f["ecosystem"], name, version=version,
-            resolved=False, command=f.get("command") or command,
-            task_id=session, outcome=outcome, manager=f["manager"],
-            **dict(extra, **more)))
-        if not blocked and not version and more.get("kind") is None:
-            later.append({"ecosystem": f["ecosystem"], "name": name,
-                          "manager": f["manager"], "cwd": cwd, "venv": venv,
-                          "command": f.get("command") or command,
-                          "task_id": session})
+    lines = []                  # (found, name, version, extra fields)
 
     for f in package_commands.find(command, cwd=cwd):
         if f["kind"] == "package":
-            one(f, f["name"], f["version"], spec=f.get("spec"))
+            lines.append((f, f["name"], f["version"], {"spec": f.get("spec")}))
         elif f["kind"] == "source":
-            one(f, f["source"], None, kind="source")
+            lines.append((f, f["source"], None, {"kind": "source"}))
         else:                                   # installs from a file
             path = _real(f["path"], cwd)
             deps = [d for d in manifests.parse_file(path)
                     if d["ecosystem"] == f["ecosystem"]]
             if not deps:
-                one(f, f["path"], None, kind="manifest", path=path)
+                lines.append((f, f["path"], None, {"kind": "manifest",
+                                                   "path": path}))
             for d in deps[:MAX_MANIFEST_LINES]:
-                one(f, d["name"], d["version"], spec=d.get("spec"), path=path)
+                lines.append((f, d["name"], d["version"],
+                              {"spec": d.get("spec"), "path": path}))
+    if not lines:
+        return []
+
+    # What the vulnerability database knows about each exact version, asked
+    # of the running router. LOG ONLY: the answer goes on the log line and
+    # nowhere else. With no router, or no answer, it says "not checked".
+    versioned = [(n, {"ecosystem": f["ecosystem"], "name": name,
+                      "version": version})
+                 for n, (f, name, version, more) in enumerate(lines)
+                 if version and more.get("kind") is None]
+    answers = packages.ask_router([p for _, p in versioned], outcome) \
+        if versioned else []
+    known = {}
+    for (n, _), ans in zip(versioned, answers or []):
+        known[n] = ans if isinstance(ans, dict) else {}
+
+    written, later = [], []
+    for n, (f, name, version, more) in enumerate(lines):
+        check = {}
+        if more.get("kind") is None:
+            if not version:
+                check = {"check": "unresolved"}
+            elif n in known:
+                a = known[n]
+                check = {"check": a.get("check"), "score": a.get("score"),
+                         "band": a.get("band"), "vulns": a.get("vulns"),
+                         "fixed": a.get("fixed"),
+                         "would_block_at": a.get("would_block_at"),
+                         "check_why": a.get("why")}
+            else:
+                check = {"check": "not checked",
+                         "check_why": "the router was not running or did "
+                                      "not answer"}
+        written.append(packages.record(
+            "big-ai", "hook:Bash", f["ecosystem"], name, version=version,
+            resolved=False, command=f.get("command") or command,
+            task_id=session, outcome=outcome, manager=f["manager"],
+            **dict(extra, **dict(more, **check))))
+        if not blocked and not version and more.get("kind") is None:
+            later.append({"ecosystem": f["ecosystem"], "name": name,
+                          "manager": f["manager"], "cwd": cwd, "venv": venv,
+                          "command": f.get("command") or command,
+                          "task_id": session})
     packages.add_pending(later)
     return written
 

@@ -95,6 +95,32 @@ _BLOCK = re.compile(
 _lock = threading.Lock()
 _proposals = {}
 
+# Set by the router (server/app.py) to ai_paladin.server.vulns.check: what
+# is known about a dependency version a proposal adds. Advice on the diff;
+# v0.5.0 does not refuse an edit because of it.
+DEPENDENCY_CHECK = None
+
+
+def _check_dependencies(deps: list) -> list:
+    """Mark each added or changed dependency that has an exact version with
+    what the vulnerability database knows about it. Never raises."""
+    ask = [d for d in deps if d["change"] != "removed" and d.get("version")]
+    if not ask or DEPENDENCY_CHECK is None:
+        return deps
+    try:
+        answers = DEPENDENCY_CHECK([{"ecosystem": d["ecosystem"],
+                                     "name": d["name"],
+                                     "version": d["version"]} for d in ask])
+    except Exception:
+        return deps
+    for d, ans in zip(ask, answers or []):
+        d["check"] = ans.get("check")
+        if ans.get("check") == "known":
+            d["known"] = {k: ans.get(k) for k in ("score", "band", "vulns",
+                                                  "fixed", "would_block_at",
+                                                  "severity_source")}
+    return deps
+
 
 class Rejected(Exception):
     def __init__(self, rule: str, reason: str):
@@ -225,12 +251,15 @@ def _log_dependencies(p: dict, outcome: str):
     for d in p.get("dependencies") or []:
         if d["change"] == "removed":
             continue
+        known = d.get("known") or {}
         packages.record(
             "on-prem", "edit:" + p["path"], d["ecosystem"], d["name"],
             version=d["version"], resolved=False, command="",
             task_id=p["task_id"], outcome=outcome, change=d["change"],
             spec=d.get("spec"), was_version=d.get("was_version"),
-            edit=p["id"])
+            edit=p["id"], check=d.get("check"), score=known.get("score"),
+            band=known.get("band"), vulns=known.get("vulns"),
+            would_block_at=known.get("would_block_at"))
 
 
 def propose(answer: str, root: str, task_id: str, corpus_id: str = "") -> dict:
@@ -262,6 +291,7 @@ def propose(answer: str, root: str, task_id: str, corpus_id: str = "") -> dict:
             bus.emit("policy", task_id=task_id, gate="edits#" + exc.rule,
                      outcome="blocked", detail=exc.reason)
             continue
+        p["dependencies"] = _check_dependencies(p["dependencies"])
         p.update(id="%s-e%d" % (task_id, n + 1), task_id=task_id,
                  root=os.path.realpath(root), corpus=corpus_id,
                  created=time.time(), outcome=None)
@@ -275,6 +305,18 @@ def propose(answer: str, root: str, task_id: str, corpus_id: str = "") -> dict:
                  after_sha256=p["after_sha256"], after=p["after"],
                  diff=p["diff"], added=p["added"], removed=p["removed"],
                  dependencies=p["dependencies"])
+    risky = [(p["path"], d) for p in proposed for d in p["dependencies"]
+             if d.get("known")]
+    if risky:
+        bus.notify("vulns", "A proposed edit adds a dependency with a known "
+                   "vulnerability",
+                   "%s. The diff carries the warning; v0.5.0 shows it and "
+                   "does not refuse the edit." % "; ".join(
+                       "%s: %s %s (%s, %s)" % (
+                           path, d["name"], d["version"],
+                           ", ".join((d["known"].get("vulns") or [])[:3]),
+                           d["known"].get("band")) for path, d in risky[:6]),
+                   severity="warning", task_id=task_id)
     if proposed:
         bus.notify("edits", "Edit proposed for review",
                    "%d proposed change%s (%s). Nothing is written until a "

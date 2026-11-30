@@ -1403,35 +1403,49 @@ tests, docs or commit messages: placeholders only (RFC 5737 addresses,
       the installed Ollama's version from the running program (step 7).
       Models have no records in the vulnerability database and are logged
       only.
-- [ ] 6. **(gate)** `vulnerability_scan` in `router/policy.yaml` and the
-      notification topic `vulns`; the per-machine override in
-      `local_models.yaml` or its own settings file.
-- [ ] 7. `server/vulns.py`: inventory (log, project manifests, own
+- [x] 6. **(gate)** `vulnerability_scan` in `router/policy.yaml` and the
+      notification topic `vulns`; the per-machine override in its own
+      settings file, `vulnerability_scan.yaml` in the settings folder
+      (`local_models.yaml` is rewritten by the model settings, which would
+      drop it).
+- [x] 7. `server/vulns.py` (with `server/osv.py`, the client, and
+      `server/cvss.py`, the score): inventory (log, project manifests, own
       environment), the OSV batch query, `vulns.json`, the hourly limit,
       the posture rule in one function, `osv_query_allowed()` (see "What
       the scan sends, by posture"), protected-keyword names withheld, CVSS
-      score and band, "unscored". Tests stand in for the network.
-- [ ] 7a. Scope switches (`scopes.package_log`, `scopes.project`,
+      score and band, "unscored". Tests stand in for the network. The score
+      is calculated from a CVSS v3.0 / v3.1 vector; a record with only a
+      stated rating gets its band and no number; a record with only a
+      CVSS v4 or v2 vector is "unscored" (their scores are not calculated
+      here). What is sent is counted as egress in the metrics.
+- [x] 7a. Scope switches (`scopes.package_log`, `scopes.project`,
       `scopes.own_environment`): an off scope is not read and not sent;
       the panel and start-up report list which are off. Posture tests:
       with off-grid armed, and with sovereign armed and `api.osv.dev` not
       on `allow_domains`, no query is built for any scope and the stored
       results are served marked stale; with sovereign and `api.osv.dev`
       listed, and in slow, fast and superfast, the (mocked) query is made.
-- [ ] 8. Accepting a finding: `POST /api/vulns/accept` with a reason,
+- [x] 8. Accepting a finding: `POST /api/vulns/accept` with a reason,
       audited, reported at start-up; undo.
-- [ ] 8a. **(gate)** Log-only check in the hook: for each package in an
+- [x] 8a. **(gate)** Log-only check in the hook: for each package in an
       install command, ask the router what is known about that version and
       write the highest score to `packages.jsonl`, with `would_block_at`
       (the lowest `max_allowed` level at which the v0.6.0 guard would have
       refused it). A warning notification at high or critical. **The
       hook's allow / refuse decision does not change in v0.5.0.** A test
       that a known-critical pinned install is allowed and logged.
-- [ ] 8c. High or critical versions found after the fact (unpinned
+      `would_block_at` is written as the list of `max_allowed` levels at
+      which the guard would refuse it (a critical one:
+      `[none, low, medium, high]`), so each candidate default can be
+      counted directly. The hook has no API token, so the router writes a
+      single-purpose token for `POST /api/vulns/check` to
+      `hook-endpoint.json` in the log folder (readable by this user only).
+- [x] 8c. High or critical versions found after the fact (unpinned
       installs, packages pulled in by others, once the resolved version is
       read back): a critical notification and a marked row in the panel.
-- [ ] 9. API: `GET /api/vulns`, `POST /api/vulns/scan`,
-      `GET /api/packages`.
+- [x] 9. API: `GET /api/vulns`, `POST /api/vulns/scan`,
+      `GET /api/packages`; also `POST /api/vulns/settings`,
+      `/api/vulns/accept` and `/api/vulns/check`.
 - [ ] 10. Dashboard: the top-bar chip; the Vulnerabilities fold-away panel
       with links; the scan toggle and the per-scope switches in Settings; state remembered like the
       other two menus. VS Code side bar: the chip only.

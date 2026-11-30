@@ -318,11 +318,16 @@ class _LogCase(unittest.TestCase):
 
     def setUp(self):
         self.dir = os.path.realpath(tempfile.mkdtemp(prefix="ai-paladin-pkg-"))
+        from ai_paladin.nodes import edits
         self.patches = [
             mock.patch.object(packages, "SINK",
                               os.path.join(self.dir, "packages.jsonl")),
             mock.patch.object(packages, "PENDING",
-                              os.path.join(self.dir, "packages-pending.json"))]
+                              os.path.join(self.dir, "packages-pending.json")),
+            # no router to ask, and no database: these tests are local
+            mock.patch.object(packages, "HOOK_ENDPOINT",
+                              os.path.join(self.dir, "hook-endpoint.json")),
+            mock.patch.object(edits, "DEPENDENCY_CHECK", None)]
         for p in self.patches:
             p.start()
 

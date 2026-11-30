@@ -35,6 +35,19 @@ Endpoints
                                 proposed edit (the router never writes files)
     POST /api/models/custom     add a model to custom_models.yaml
     POST /api/models/custom/remove
+    GET  /api/packages          the package log: recent lines and the
+                                distinct packages that have a version
+    GET  /api/vulns             the vulnerability scan: settings, findings,
+                                the top-bar chip. Reads; sends nothing.
+    POST /api/vulns/scan        Scan now. Asks OSV.dev only when
+                                vulns.osv_query_allowed() says the posture
+                                allows it.
+    POST /api/vulns/settings    the scan switch and the per-scope switches
+    POST /api/vulns/accept      mark a finding accepted / not applicable,
+                                with a reason; or undo that
+    POST /api/vulns/check       the hook's log-only question about a
+                                version. Its own single-purpose token.
+                                Never blocks anything.
 """
 
 import contextlib
@@ -50,6 +63,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from ai_paladin.bigai import simulated as bigai
 from ai_paladin.bus import metrics
 from ai_paladin.bus import notifications as bus
+from ai_paladin.bus import packages
 from ai_paladin.nodes import bots
 from ai_paladin.nodes import edits
 from ai_paladin.nodes import ollama_service
@@ -65,6 +79,7 @@ from ai_paladin.server import downloads
 from ai_paladin.server import hwprobe
 from ai_paladin.server import kvstats
 from ai_paladin.server import setup_flow
+from ai_paladin.server import vulns
 from ai_paladin.server import window
 from ai_paladin.router.classifier import (CORPORA, Config, list_corpus_files,
                                           register_workspace)
@@ -210,6 +225,59 @@ def posture_state() -> dict:
             "self_test": g["self_test"],
         },
     }
+
+
+# ---------------------------------------------------------------------------
+# The vulnerability scan (ai_paladin/server/vulns.py) reads the router's own
+# view of the policy, the posture and the keyword list, so that what it may
+# send is decided by what is in force now.
+# ---------------------------------------------------------------------------
+
+def _posture_now() -> str:
+    with _posture_lock:
+        mode = _posture["mode"]
+    return mode or locked_mode() or CFG.policy.get("defaults", {}).get(
+        "mode", "slow")
+
+
+vulns.POLICY = lambda: CFG.policy
+vulns.POSTURE = _posture_now
+vulns.KEYWORD_GROUPS = lambda: CFG.groups
+# A proposed edit that adds a dependency is shown with what is known about
+# that version. Log only: v0.5.0 does not refuse the edit.
+edits.DEPENDENCY_CHECK = lambda pkgs: vulns.check(pkgs, actor="edit",
+                                                  notify=False)
+
+_hook_token = {"value": ""}
+PACKAGE_LOG_COVERS = (
+    "Install commands a Claude Code agent asks to run, when the hook is "
+    "installed; dependency changes in edits the on-prem model proposes; and "
+    "AI-Paladin's own downloads. Not a person typing an install command, a "
+    "package a program fetches for itself, or another machine. A logged "
+    "command is a request, not proof of what was installed.")
+
+
+def packages_state(limit: int = 200) -> dict:
+    limit = max(1, min(int(limit or 200), 2000))
+    return {"file": packages.info(), "covers": PACKAGE_LOG_COVERS,
+            "records": list(reversed(packages.read(limit))),
+            "inventory": packages.inventory(),
+            "awaiting_version": len(packages.pending())}
+
+
+def vulns_watch(tick_s: float = 60.0):
+    """The scan at start, then again when the package list has changed -
+    by itself never more than once an hour (vulns.AUTO_INTERVAL_S)."""
+    vulns.package_list_changed()
+    vulns.scan("boot")
+    while True:
+        time.sleep(tick_s)
+        try:
+            packages.resolve_pending()
+            if vulns.package_list_changed():
+                vulns.maybe_scan("changed")
+        except Exception:                 # the watcher must not die
+            pass
 
 
 def _installed_models():
@@ -841,6 +909,16 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/posture":
             return self._send(200, posture_state())
 
+        if p == "/api/vulns":
+            return self._send(200, vulns.state())
+
+        if p == "/api/packages":
+            try:
+                limit = int(self._query().get("limit", 200))
+            except ValueError:
+                limit = 200
+            return self._send(200, packages_state(limit))
+
         if p == "/api/onprem":
             return self._send(200, onprem_state())
 
@@ -854,11 +932,65 @@ class Handler(BaseHTTPRequestHandler):
 
         return self._send(404, {"error": "not found"})
 
+    def _vulns_check(self):
+        """The hook's question: what is known about these versions? Checked
+        like any POST, but against the single-purpose token the router
+        wrote for the hook (vulns.write_hook_endpoint), or the dashboard's.
+        Answers only; it changes nothing and blocks nothing."""
+        refusal = None
+        for token in (_hook_token["value"], api_guard.TOKEN):
+            if not token:
+                continue
+            try:
+                api_guard.check("POST", self.headers, PORT, token=token)
+                refusal = None
+                break
+            except api_guard.Refusal as r:
+                refusal = r
+        data = self._body()
+        if refusal is not None:
+            return self._send(refusal.status, {"error": refusal.reason})
+        pkgs = data.get("packages")
+        if not isinstance(pkgs, list) or not all(isinstance(x, dict)
+                                                 for x in pkgs):
+            return self._send(400, {"error": "packages must be a list"})
+        return self._send(200, {"answers": vulns.check(
+            pkgs, actor=str(data.get("actor") or "hook")[:60],
+            outcome=str(data.get("outcome") or "")),
+            "blocks_installs": False})
+
     def do_POST(self):
+        if self._path() == "/api/vulns/check":
+            return self._vulns_check()
         if self._refused("POST"):
             return
         p = self._path()
         data = self._body()
+
+        # --- the vulnerability scan --------------------------------------
+        if p == "/api/vulns/scan":
+            threading.Thread(target=vulns.scan, args=("manual", self._actor()),
+                             daemon=True).start()
+            return self._send(200, dict(vulns.state(), scanning=True))
+        if p == "/api/vulns/settings":
+            try:
+                vulns.set_settings(data, self._actor())
+                return self._send(200, vulns.state())
+            except PermissionError as exc:
+                return self._send(409, {"error": str(exc),
+                                        "vulns": vulns.state()})
+            except ValueError as exc:
+                return self._send(400, {"error": str(exc)})
+        if p == "/api/vulns/accept":
+            try:
+                key = str(data.get("key") or "")
+                if data.get("undo"):
+                    return self._send(200, vulns.unaccept(key, self._actor()))
+                return self._send(200, vulns.accept(
+                    key, str(data.get("status") or "accepted"),
+                    str(data.get("reason") or ""), self._actor()))
+            except ValueError as exc:
+                return self._send(400, {"error": str(exc)})
 
         # --- posture change. Arms or disarms the egress guard. -----------
         if p == "/api/posture":
@@ -1359,6 +1491,8 @@ def main():
         m for m in postures.ORDER if m in CFG.modes))
     for line in report_postures(CFG.report.get("postures", {})):
         print("            %s" % line)
+    for n, line in enumerate(vulns.report_lines()):
+        print("  %-9s %s" % ("CVE scan" if n == 0 else "", line))
     print("  " + "-" * 52)
     print("  http://localhost:%d\n" % PORT)
 
@@ -1403,6 +1537,14 @@ def main():
         set_posture(start_mode, actor="boot")
     except (ValueError, egress_guard.EgressBlocked) as exc:
         print("  could not enter posture %r: %s" % (start_mode, exc))
+
+    # The vulnerability scan starts after the posture is in force, so that
+    # what it may send is decided by the perimeter that is actually up.
+    import atexit
+    _hook_token["value"] = vulns.write_hook_endpoint(PORT)
+    atexit.register(vulns.remove_hook_endpoint)
+    vulns.report_boot()
+    threading.Thread(target=vulns_watch, daemon=True).start()
 
     httpd.serve_forever()
 
