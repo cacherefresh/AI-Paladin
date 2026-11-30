@@ -16,7 +16,7 @@ WHAT IS ENFORCED HERE, in code, for the Ollama install:
   - it needs the API token (api_guard, like every POST) and a single-use
     confirmation the server issued for this one install, after the page
     showed the URL, the size and the folder;
-  - it is refused while the sovereign posture is armed or pinned in
+  - it is refused while the off-grid or sovereign posture is armed or pinned in
     policy.yaml. When armed, the egress guard would also stop the router's
     own download, since this download is made by the router process;
   - it installs for this user only, under ~/.local/share/ai-paladin/ollama,
@@ -70,7 +70,8 @@ class _WindowConsole(setup_cmd.Console):
 def sealed() -> str:
     """Why nothing may be fetched, or ''."""
     if egress_guard.is_armed():
-        return "the sovereign posture is armed"
+        return ("the %s posture is armed"
+                % ("off-grid" if egress_guard.is_sealed() else "sovereign"))
     pinned = setup_cmd.sealed_by_policy(bots.policy())
     if pinned:
         return ("this node is pinned to the '%s' posture (defaults.lock_mode "

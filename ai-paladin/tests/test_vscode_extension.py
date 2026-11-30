@@ -81,7 +81,7 @@ class ManifestTests(unittest.TestCase):
         """The extension shows the posture; it has no command to change it."""
         titles = " ".join(x["title"].lower()
                           for x in self.pkg["contributes"]["commands"])
-        for word in ("seal", "lift", "posture", "sovereign"):
+        for word in ("seal", "lift", "posture", "sovereign", "off-grid"):
             self.assertNotIn(word, titles)
 
 

@@ -22,7 +22,7 @@ cannot step around**:
 | Driver / hardware | NIC and DPU | Policy enforced on the network card - e.g. NVIDIA BlueField - outside the host's trust boundary, so a compromised host cannot switch it off |
 
 One policy file, the same everywhere: the keyword and path rules, the four
-postures (`sovereign`, `slow`, `fast`, `superfast`), the three internet
+postures (`off-grid`, `sovereign`, `slow`, `fast`, `superfast`), the three internet
 settings (LLM, RAG, bot), and the HTTP method classes and switches.
 
 ## The principle
@@ -50,7 +50,8 @@ as this way we know your thought process while building it. we want to document 
 Per AI agent process (identified by cgroup, PID tree, or code signature):
 1. Pin protected IP on-prem: refuse any connection that would carry a
    protected term or a file under a protected path.
-2. Enforce the posture: sovereign = loopback only, DNS included;
+2. Enforce the posture: off-grid = loopback only, DNS included; sovereign =
+   no BIG-AI, web only to allowlisted hosts;
    slow/fast/superfast = egress only after a human approves.
 3. Enforce internet access: off = no external network; read = HTTP read
    methods only; readwrite = read and write methods. TRACE, CONNECT and
@@ -71,7 +72,7 @@ never leaves the machine:
 - macOS: a Network Extension content filter.
 - NVIDIA BlueField DPU: the same policy enforced off-host with DOCA.
 
-State each layer's limits plainly. Never call a layer an air gap unless
+State each layer's limits plainly. Never call a layer physical network isolation unless
 it is one. Fail closed: if the policy cannot be loaded or verified,
 block.
 ```

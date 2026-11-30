@@ -498,7 +498,7 @@ function render(state) {
   detail.push(
     guard.verified
       ? "Guard verified by self-test at boot."
-      : "**Guard NOT verified — the sovereign posture is unavailable.**"
+      : "**Guard NOT verified: the off-grid and sovereign postures are unavailable.**"
       + " The router refuses to enter a posture it could not prove it enforces."
   );
   if (blocks) {
@@ -513,16 +513,31 @@ function render(state) {
     "_Covers the router process only — this editor is not inside the guard._"
   );
 
+  // Postures, most restrictive first: off-grid > sovereign > slow > fast >
+  // superfast. This extension only shows them; it cannot change one.
   if (state.sealed) {
-    statusItem.text = "$(shield) AI-Paladin: SEALED";
+    statusItem.text = "$(shield) AI-Paladin: OFF-GRID";
     statusItem.backgroundColor = new vscode.ThemeColor(
       "statusBarItem.warningBackground"
     );
     statusItem.color = undefined;
     statusItem.tooltip = md(
-      ["**Perimeter sealed** — posture `" + mode + "`",
+      ["**Off-grid, perimeter sealed**, posture `" + mode + "`",
        "Every destination that is not this machine is refused at the socket,"
        + " DNS included. BIG-AI is not declined; it is unreachable."]
+        .concat(detail)
+    );
+  } else if (state.bigai_blocked) {
+    statusItem.text = "$(shield) AI-Paladin: SOVEREIGN";
+    statusItem.backgroundColor = new vscode.ThemeColor(
+      "statusBarItem.warningBackground"
+    );
+    statusItem.color = undefined;
+    statusItem.tooltip = md(
+      ["**Sovereign, BIG-AI blocked**, posture `" + mode + "`",
+       "BIG-AI is refused. The on-prem model's internet access applies, only"
+       + " to the hosts on `internet_access.allow_domains` (none when the list"
+       + " is empty)."]
         .concat(detail)
     );
   } else if (guard.verified === false) {

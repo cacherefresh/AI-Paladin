@@ -5,7 +5,7 @@ The current work queue for ℂacheℝefresh's AI-Paladin, so any tool
 Shared conventions are in [AGENTS.md](AGENTS.md). Update this file
 when the queue changes.
 
-Last updated: 2026-11-29, America/New_York.
+Last updated: 2026-11-30, America/New_York.
 
 Agents do not merge pull requests and do not publish packages. Rob
 reviews and merges, and only Rob uploads to TestPyPI, PyPI, a PPA or
@@ -245,6 +245,39 @@ not new code, unless it fails.
    patterns added to `security/policies/commands.yaml`
    (`ai-paladin setup`, `ollama pull`).
 
+### (e3) Package log and vulnerability panel (v0.5.0), install guard (v0.6.0)
+
+**Moved into v0.5.0 (Rob, 2026-11-30).** The plan from
+`feature/package-log-and-cve-panel` is merged into
+`feature/v0.5.0-off-grid-posture` (PR #26), and the v0.5.0 part is built
+there; see (j). The plan and its todo lists are
+`ai-paladin/docs/ROADMAP.md` section 10. The matching GitHub issue text is
+`DISTRIBUTION/ISSUE_package_log_and_cves.md`; Rob files it. Plan only so
+far: no code for it is written yet.
+
+Decided by Rob on 2026-11-29: v0.5.0 logs and scans and does not block
+an install; the install guard (a toggle defaulting to block, a
+severity drop-down, the same for system packages) is v0.6.0. All four
+scan scopes are on by default and each has a switch. System findings
+count only when a fix exists, and the top bar shows project and system
+scores side by side.
+
+Decided by Rob on 2026-11-30:
+
+- What the scan sends, by posture: off-grid sends nothing to OSV.dev;
+  sovereign queries only when `api.osv.dev` is on
+  `internet_access.allow_domains`; slow, fast and superfast query
+  normally. One function decides it (`osv_query_allowed()`), and the
+  README must say what is sent and when nothing is.
+- Sovereign does not block `ai-paladin setup` or model downloads (still
+  confirmed, audited, logged and scanned, log-only). Off-grid stays
+  loopback only. This is a code change still to make: task S1.
+- The offline vulnerability database was raised again: deferred to a
+  later release, not yet confirmed by Rob.
+
+Still tabled: three install-guard questions (ask when v0.6.0 work
+begins). The working answers in the plan are recommendations only.
+
 ### (f) Ubuntu PPA
 
 After the VS Code work, add Debian packaging on its own `feature/`
@@ -319,6 +352,36 @@ Two things to watch:
 - **No second upload of a version.** A TestPyPI redo uses
   `prerelease=rc1`, never a `VERSION` change. Do not pass
   `prerelease` on a tag.
+
+### (j) v0.5.0: off-grid posture, sovereign redefined (PR open)
+
+Branch `feature/v0.5.0-off-grid-posture`, cut from `development`
+(2026-11-30), PR into `development`, label `v0.5.0 release target`. What
+is in it: `CHANGELOG.md` 0.5.0 and `docs/ROADMAP.md`, "Postures and the
+trusted network", and, merged 2026-11-30, the package log and CVE plan
+(ROADMAP section 10, `DISTRIBUTION/ISSUE_package_log_and_cves.md`). Open
+for Rob:
+
+1. Review the gate changes: `router/policy.yaml` (the `off-grid` and new
+   `sovereign` modes, `posture_schema: 2`, the `posture.migrated` topic,
+   comments) and `ai_paladin/security/egress_guard.py` (the allowlist
+   scope). Rob merges; bots never do.
+2. **Answered (Rob, 2026-11-30): sovereign should not block setup or
+   model downloads.** Not built yet; it is task S1 in ROADMAP section 10's
+   v0.5.0 todo list. Until then the code still refuses them under
+   sovereign.
+3. The configuration manual (`USER_CONFIG/latest/`, v0.4.0) still
+   describes four postures. It is incremented with the version bump on
+   the release branch, per "Documentation home and frozen versions" in
+   `AGENTS.md`.
+4. Done 2026-11-30: `feature/package-log-and-cve-panel` is merged into
+   this branch. The ROADMAP conflict kept both sides: the postures section,
+   then section 10, then "Scope note" (which now counts sections 1-4 and
+   6-10 as roadmap).
+5. **Next: build the v0.5.0 package log and CVE panel** on this branch,
+   from ROADMAP section 10, "Todo list - v0.5.0" (task S1 first, then 1 to
+   15). Rob plans to have Claude Code build it. The v0.6.0 install guard
+   stays out of this branch.
 
 ## How to run the tests
 

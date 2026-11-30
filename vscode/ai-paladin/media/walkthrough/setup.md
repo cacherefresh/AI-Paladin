@@ -10,4 +10,4 @@ Once the router is running, the side bar shows its setup page:
 4. **Done** - on to the chat.
 
 The checks are the router's: an API token, a single-use confirmation for
-each download, and a refusal while the sovereign posture is armed.
+each download, and a refusal while the off-grid or sovereign posture is armed.

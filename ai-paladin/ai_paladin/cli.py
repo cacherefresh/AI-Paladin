@@ -118,6 +118,27 @@ def _where() -> int:
         print("  WEAKENED     %s" % w)
     for note in rep["notes"]:
         print("  note         %s" % note)
+    # Postures, most restrictive first, as this node will read them: a
+    # pre-v0.5.0 'sovereign' read as 'off-grid', then policy.local.yaml,
+    # which can only narrow (ai_paladin/router/postures.py).
+    from ai_paladin.router import postures
+    local = paths.user_config(postures.LOCAL_FILE)
+    print("  %-21s %-12s %s  %s"
+          % (postures.LOCAL_FILE,
+             "user (narrow)" if os.path.isfile(local) else "none",
+             config_layers.sha256_short(local) if os.path.isfile(local)
+             else "-" * 12, local))
+    policy, _ = config_layers.load_whole("policy.yaml")
+    policy, prep = postures.prepare(policy, local)
+    ids = [m.get("id") for m in policy.get("modes") or []]
+    print("postures       %s" % " > ".join(m for m in postures.ORDER
+                                           if m in ids))
+    d = policy.get("defaults") or {}
+    print("  start %s, pinned %s" % (d.get("mode"), d.get("lock_mode") or "no"))
+    for m in prep["migrated"]:
+        print("  MIGRATED     %s" % m)
+    for c in prep["local_changes"]:
+        print("  narrowed     %s" % c)
     return 0
 
 
@@ -469,8 +490,9 @@ def main(argv=None) -> int:
             return _where()
         from ai_paladin.server import app
     except OverlayError as exc:
-        print("ai-paladin: refusing to start - your keywords overlay cannot be "
-              "applied:\n  %s" % exc, file=sys.stderr)
+        print("ai-paladin: refusing to start - your keywords overlay or "
+              "policy.local.yaml cannot be applied:\n  %s" % exc,
+              file=sys.stderr)
         return 2
     app.main()
     return 0

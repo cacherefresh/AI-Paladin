@@ -1,11 +1,15 @@
-# Sovereign demo — AI-Paladin against a real third-party codebase
+# Off-grid demo — AI-Paladin against a real third-party codebase
 
-A runbook for demonstrating the `sovereign` posture while doing genuine work on
+(Until v0.4.0 this posture was called `sovereign`, which is why the file is
+named `DEMO_SOVEREIGN_MIXXX.md`. In v0.5.0 `sovereign` is a different, less
+strict posture: BIG-AI blocked, web by allowlist.)
+
+A runbook for demonstrating the `off-grid` posture while doing genuine work on
 a large C++ project you do not own: the [mixxx](https://github.com/mixxxdj/mixxx)
 fork at `github.com/cacherefresh/mixxx`.
 
 Companion to [`DEMO.md`](DEMO.md), which covers the seeded Alpha-IP corpus and
-the three routing postures. This one is narrower and makes a single claim.
+the routing postures. This one is narrower and makes a single claim.
 
 ---
 
@@ -24,7 +28,7 @@ The posture is the argument.
 State these before anyone asks. The demo is stronger for it, and the alternative
 is being corrected in the room.
 
-- **It is not an air gap.** `ai_paladin/security/egress_guard.py` is a process-level guard.
+- **It is not physical network isolation.** `ai_paladin/security/egress_guard.py` is a process-level guard.
   It seals the AI-Paladin router process — which is where 100% of model traffic
   goes — and nothing else on the machine.
 - **VS Code is not inside the perimeter.** Nor is the Ollama daemon, nor your
@@ -106,7 +110,7 @@ guard     egress self-test PASSED  (probe 192.0.2.1:443 (RFC 5737 TEST-NET-1, un
           [ok] loopback-permitted on-prem model reachable: loopback address
 ```
 
-If it says `FAILED`, the `sovereign` mode becomes **unavailable** rather than
+If it says `FAILED`, the `off-grid` mode becomes **unavailable** rather than
 unenforced — that is the fail-closed behaviour working, and the demo stops until
 it is fixed. Do not demo a posture whose guard did not verify.
 
@@ -140,7 +144,7 @@ guarantee is that a human is asked first.
 
 ### 2. Seal it — 30 s
 
-Click **`sovereign — Nothing leaves this machine`**.
+Click **`off-grid - Nothing leaves this process`**.
 
 - A blue **`PERIMETER SEALED · loopback only (127.0.0.0/8, ::1, AF_UNIX)`** bar
   appears, tagged *guard verified at boot*.
@@ -148,7 +152,7 @@ Click **`sovereign — Nothing leaves this machine`**.
 - The invariant chip in the header is **unchanged** — worth pointing out. The
   rules engine never depended on the posture.
 
-Say the line: *in `slow`, a human decides not to send it. In `sovereign`, there
+Say the line: *in `slow`, a human decides not to send it. In `off-grid`, there
 is nothing to decide.*
 
 ### 3. Write the change — by hand, in VS Code — 3 min
@@ -176,7 +180,7 @@ hand — critique it, do not rewrite it. Point at specific lines.
 Watch the routing card. Because the posture is sealed, the decision comes back
 **locked to on-prem** with the reason:
 
-> *Posture 'sovereign' is sealed: no destination outside this machine is
+> *Posture 'off-grid' is sealed: no destination outside this machine is
 > reachable. Executed on-prem.*
 
 Then the on-prem LED walks its real states and `dev-mistral-2` answers at
@@ -240,13 +244,13 @@ local knowledge only — visibly stale, which is the honest cost of the perimete
   a small change to `CORPORA` if you later want the IDF ranker pulling real
   mixxx source in as background.
 - **A mixxx diff will not usually trip the keyword gate**, and it does not
-  matter if it does — under `sovereign` the work is pinned on-prem either way.
+  matter if it does — under `off-grid` the work is pinned on-prem either way.
   The only visible difference is which reason string the routing card shows.
 - **Pin the posture if you want it hands-off.** Set `defaults.lock_mode:
-  sovereign` in `router/policy.yaml` and the mode bar greys out; `/api/classify`
+  off-grid` in `router/policy.yaml` and the mode bar greys out; `/api/classify`
   returns `409` for any other mode, so it cannot be clicked — or `curl`'d —
   away mid-demo.
-- **Deep link.** `http://127.0.0.1:8722/?mode=sovereign` opens straight into the
+- **Deep link.** `http://127.0.0.1:8722/?mode=off-grid` opens straight into the
   sealed posture. Same code path as clicking, still audited, and `lock_mode`
   still overrides it.
 - **Restarting resets the ledger** but not the audit log — `logs/*.jsonl` are

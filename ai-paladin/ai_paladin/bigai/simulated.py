@@ -154,8 +154,10 @@ def call_claude(prompt: str, cfg, task_id: str, staged: dict):
     parameter names, pricing, or streaming event shapes.
 
     Note that this leg needs no sealed-posture check of its own: it opens a
-    real socket to api.anthropic.com, and under the sovereign posture
-    security/egress_guard.py refuses that connection before the syscall.
+    real socket to api.anthropic.com, and under the off-grid or sovereign
+    posture security/egress_guard.py refuses that connection before the
+    syscall (sovereign allows only allow_domains hosts, and the gateway check
+    in assert_egress_allowed refuses BIG-AI even if its host were listed).
     """
     raise NotImplementedError(
         "Real BIG-AI leg not configured. No ANTHROPIC_API_KEY on this node.")

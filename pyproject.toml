@@ -78,3 +78,8 @@ packages = [
     "hooks/pre_tool_use.py",
     "schemas/*.json",
 ]
+
+# A machine's own policy.local.yaml is never packaged, even if someone puts
+# one in router/ of the checkout they build from.
+[tool.setuptools.exclude-package-data]
+"ai_paladin._shipped" = ["router/policy.local.yaml"]

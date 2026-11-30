@@ -1,0 +1,50 @@
+# =============================================================================
+# policy.local.yaml - EXAMPLE. One machine's stricter settings.
+# =============================================================================
+# Copy this file to your settings folder as policy.local.yaml:
+#
+#     ~/.config/ai-paladin/policy.local.yaml        (pip install)
+#     ai-paladin/config/policy.local.yaml           (ai-paladin --demo)
+#
+# `ai-paladin --where` prints the settings folder. The real file is
+# gitignored: keep it out of any repository, public or not.
+#
+# It can only NARROW router/policy.yaml (or your settings-folder copy of it).
+# It never widens it. ai_paladin/router/postures.py checks every key, and the
+# router refuses to start on a key that would widen anything, or that it does
+# not know. Every change it makes is in the audit log at boot.
+#
+# Posture order, most restrictive first:
+#     off-grid > sovereign > slow > fast > superfast
+#
+# Placeholder names only: example.com and example.org (RFC 2606) are
+# reserved for documentation. Put your real hosts in your own
+# policy.local.yaml, never in this file.
+# =============================================================================
+
+# Pin this machine to a posture. Must be at least as strict as policy.yaml's
+# lock_mode and its defaults.mode.
+lock_mode: sovereign
+
+# Or only start in a stricter posture, leaving the mode bar live:
+# default_mode: off-grid
+
+internet_access:
+  # Pin or start the on-prem model's internet access no wider than
+  # policy.yaml allows (off < read < readwrite).
+  default: read
+  # lock: read
+
+  # A further filter. A host must be on policy.yaml's allow_domains (when
+  # that list is not empty) AND on this one. It cannot add a host that
+  # policy.yaml's list leaves out. Under the sovereign posture an empty
+  # policy.yaml list still means no host at all; this filter cannot change
+  # that. To allow hosts under sovereign, list them in policy.yaml's
+  # internet_access.allow_domains (your settings-folder copy).
+  allow_domains:
+    - docs.example.com
+    - api.example.org
+
+  # Numbers that may only go down.
+  limits:
+    max_calls_per_task: 3

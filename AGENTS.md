@@ -212,7 +212,7 @@ side.
 
 This repository sells containment, so its own claims are held to the standard
 it sells. `ai_paladin/security/egress_guard.py` is a **process-level** guard, not a host
-firewall and not an air gap. Any wording that implies otherwise - in code
+firewall and not physical network isolation. Any wording that implies otherwise - in code
 comments, docs, the demo runbook or the pitch deck - is a defect. When
 describing what is enforced, state the scope and the limit in the same
 sentence.
@@ -237,7 +237,7 @@ weights came from.
 Ollama and models are fetched only by `ai-paladin setup` (one yes/no each,
 in the setup window or the terminal) or the dashboard's Download button,
 each behind a server-issued confirmation for that one download, and never
-while the sovereign posture is armed. The setup window
+while the off-grid or sovereign posture is armed. The setup window
 (`ui/demo/setup.html`, `server/setup_flow.py`, `server/window.py`) is a
 browser in app mode, not a GUI toolkit: do not add Tk, Qt or GTK, which
 need system packages and sudo. The VS Code extension may install and start
