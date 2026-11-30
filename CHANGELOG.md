@@ -128,6 +128,22 @@ records it and tells you.**
   labelled "distro rating".
 - The top bar shows both: `CVE 9.1 critical · system 7.8 high`.
 
+**Found on the first real scan, and fixed before release**
+
+- **Unread records are never a clean result.** A machine can match
+  thousands of records (about 12,000 on the Ubuntu desktop this was tried
+  on), and the scan reads them one at a time. The scan now reads a few
+  hundred, then carries on in the background until none are left, showing
+  progress. While any are unread the chip says so (`system 4000 not read
+  yet`) and never "none known".
+- **Python packages installed by the system's package manager are left to
+  the system scan.** A distribution fixes a flaw without changing the
+  upstream version number, so judging Ubuntu's `pillow 10.2.0` as PyPI's
+  reported flaws that were already fixed. The panel says how many were
+  left out, and says so if the system scan is off or not available.
+- Stored records keep only the entries for this machine's release, and the
+  panel reads the results file once per change, not on every refresh.
+
 **Dashboard: the Vulnerabilities panel (new)**
 
 - **A chip in the top bar** beside the posture: the highest score among

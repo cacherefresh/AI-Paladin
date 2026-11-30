@@ -424,6 +424,14 @@ ROADMAP):
   off: the chip showed `CVE 9.8 critical`, and after the worst package was
   moved to its fixed version it dropped to `CVE 7.5 high`.
 
+**Tried on Rob's machine, 2026-11-30** (Ubuntu 24.04, everything on).
+The first real scan found two defects, both fixed on `feature/v0.5.0`:
+the system group said "none known" with about 11,200 matched records
+unread, and 80 Ubuntu-packaged Python libraries were judged by their PyPI
+version numbers. After the fix: 80 left to the system scan, the project
+group down from 129 findings to 9 (all for the running Ollama), and the
+system records read in the background with the count shown.
+
 **Not checked: for Rob, on a running router**
 
 1. Open Vulnerabilities in a browser against real data: Scan now, Explore,

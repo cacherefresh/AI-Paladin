@@ -260,8 +260,25 @@ def cve_id(record: dict) -> str:
     return next((i for i in ids if i.startswith("CVE-")), ids[0])
 
 
-def brief(record: dict) -> dict:
+def trim(record: dict, keep=None) -> dict:
+    """Drop a stored record's entries for distribution releases other than
+    this machine's. A distribution record lists every release it covers,
+    and a machine has thousands of them. `keep(ecosystem)` says which
+    entries stay; entries that are not a distribution release always do."""
+    if keep is None:
+        return record
+    record["affected"] = [a for a in record.get("affected") or []
+                          if keep(str((a.get("package") or {})
+                                      .get("ecosystem") or ""))]
+    return record
+
+
+def brief(record: dict, keep=None) -> dict:
     """The parts of a record kept in vulns.json, word for word."""
+    return trim(_brief(record), keep)
+
+
+def _brief(record: dict) -> dict:
     return {"id": record.get("id"),
             "aliases": list(record.get("aliases") or [])[:20],
             "summary": str(record.get("summary") or "")[:500],

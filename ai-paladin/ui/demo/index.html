@@ -156,6 +156,8 @@
          overflow-wrap:anywhere}
   .vmeta b{color:var(--muted);font-weight:650}
   .vstale{color:var(--warn)}
+  /* a caveat, not an alarm: a faded red-grey */
+  .vcaveat{color:#a98888}
   .vran{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--onprem);
         margin-right:5px}
   .vgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
@@ -1935,7 +1937,8 @@ function bandPill(f){
 }
 
 function chipPart(c){
-  const color = c.state === "found" ? (BANDC[c.band] || BANDC.unscored) : "var(--b-none)";
+  const color = c.state === "found" ? (BANDC[c.band] || BANDC.unscored)
+              : c.state === "reading" ? "var(--warn)" : "var(--b-none)";
   return `<span class="vc${c.stale ? " stale" : ""}" style="--bc:${color}" title="${esc(c.title||"")}"><i></i>${esc(c.label)}</span>`;
 }
 
@@ -1996,19 +1999,27 @@ function renderVulns(v, force){
     if(st.scopes_off.length) meta.push(`<span class="vstale"><b>Scopes off</b> (not read, nothing sent): ${esc(st.scopes_off.map(s => v.scope_labels[s]).join("; "))}</span>`);
     meta.push(`<b>${v.counts.packages}</b> package versions looked at` + (v.counts.not_checked ? `, <span class="vstale">${v.counts.not_checked} not checked yet</span>` : "")
       + (v.counts.withheld ? `, ${v.counts.withheld} never sent (the name matches a protected keyword)` : ""));
-    meta.push("No match means no known vulnerability on record, not that a package is safe.");
+    if(v.reading) meta.push(`<span class="vstale"><b>Still reading records:</b> ${v.reading.left} left to read from ${esc(v.source.name)} (${v.reading.read} read so far). Until then some findings are missing from the lists below.</span>`);
+    else if(v.counts.unread || v.system.counts.unread) meta.push(`<span class="vstale"><b>${v.counts.unread + v.system.counts.unread} matched records have not been read yet</b>, so their severity is not known. Press Scan now to carry on.</span>`);
+    if(v.own_skipped) meta.push(`${v.own_skipped} Python package${v.own_skipped > 1 ? "s" : ""} in AI-Paladin's environment ${v.own_skipped > 1 ? "were" : "was"} installed by the system's package manager and ${v.own_skipped > 1 ? "are" : "is"} left to the system scan: a distribution fixes flaws without changing the version number.`
+      + (v.system.enabled && v.system.supported ? "" : ` <span class="vstale">The system scan is ${v.system.enabled ? "not available on this distribution" : "off"}, so ${v.own_skipped > 1 ? "they are" : "it is"} not looked up at all.</span>`));
+    meta.push('<span class="vcaveat">No match means no known vulnerability on record, not that a package is safe.</span>');
   }
   $("#vMeta").innerHTML = meta.join("<br>");
 
   const open = v.findings.filter(f => !f.accepted);
-  $("#vProjTag").textContent = st.enabled ? `${v.counts.open} open` + (v.counts.accepted ? `, ${v.counts.accepted} accepted` : "") : "off";
+  $("#vProjTag").textContent = st.enabled ? `${v.counts.open} open` + (v.counts.accepted ? `, ${v.counts.accepted} accepted` : "")
+    + (v.counts.unread ? `, ${v.counts.unread} not read yet` : "") : "off";
   $("#vProj").innerHTML = v.findings.length ? v.findings.map(findingRow).join("")
-    : `<div class="empty">${!st.enabled ? "The scan is off" : v.scanned_at ? "No known vulnerabilities on record for what was looked at" : "No scan yet"}</div>`;
+    : `<div class="empty">${!st.enabled ? "The scan is off" : !v.scanned_at ? "No scan yet"
+        : v.counts.unread ? "Nothing to show yet: the matched records are still to be read"
+        : "No known vulnerabilities on record for what was looked at"}</div>`;
 
   const sc = sys.counts;
   $("#vSysTag").textContent = !sys.enabled ? "off" : !sys.scanned_at ? "not scanned yet"
     : !sys.supported ? "not scanned on this distribution"
-    : `${sc.open} open` + (sc.no_fix ? `, ${sc.no_fix} with no fix` : "") + (sc.accepted ? `, ${sc.accepted} accepted` : "");
+    : `${sc.open} open` + (sc.no_fix ? `, ${sc.no_fix} with no fix` : "") + (sc.accepted ? `, ${sc.accepted} accepted` : "")
+      + (sc.unread ? `, ${sc.unread} not read yet` : "");
   const sh = [];
   if(sys.enabled && sys.scanned_at){
     sh.push(`<b>${esc(sys.distribution)}</b>` + (sys.ecosystem ? ` (${esc(sys.ecosystem)})` : "")
@@ -2016,15 +2027,18 @@ function renderVulns(v, force){
     if(!sys.supported) sh.push(`<span class="vstale"><b>Not scanned on this distribution:</b> ${esc(sys.why)}. This is not a clean result.</span>`);
     if(sys.stale) sh.push(`<span class="vstale">${esc(sys.stale)}</span>`);
     if(sc.not_checked) sh.push(`<span class="vstale">${sc.not_checked} not checked yet</span>`);
+    if(sc.unread) sh.push(`<span class="vstale"><b>${sc.unread} matched records not read yet.</b> Their severity and whether a fix exists are not known. This is not a clean result.</span>`);
     if(sys.kernel_note) sh.push(`<span class="vstale">${esc(sys.kernel_note)}</span>`);
     if(sys.settings.fixable_only && sc.no_fix) sh.push(`${sc.no_fix} finding${sc.no_fix > 1 ? "s have" : " has"} no fix published by the distribution: listed below, not counted.`);
   }
   $("#vSysHead").innerHTML = sh.join("<br>");
-  const shown = sys.findings.slice(0, 60);
+  const shown = sys.findings.slice(0, 60), total = sys.findings_total || sys.findings.length;
   $("#vSys").innerHTML = shown.length ? shown.map(findingRow).join("")
-      + (sys.findings.length > shown.length ? `<div class="empty">${sys.findings.length - shown.length} more, lower down the list, are not shown</div>` : "")
+      + (total > shown.length ? `<div class="empty">${total - shown.length} more, lower down the list, are not shown</div>` : "")
     : `<div class="empty">${!sys.enabled ? "The system scan is off" : !sys.scanned_at ? "No scan yet"
-        : !sys.supported ? "Not scanned on this distribution" : "No known vulnerabilities on record for what was looked at"}</div>`;
+        : !sys.supported ? "Not scanned on this distribution"
+        : sc.unread ? "Nothing to show yet: the matched records are still to be read"
+        : "No known vulnerabilities on record for what was looked at"}</div>`;
   $("#vSysLimits").innerHTML = (sys.limits||[]).map(l => `<li>${esc(l)}</li>`).join("");
   $("#vExplore").disabled = !open.length;
   $("#vFoot").textContent = "Results: " + v.files.vulns + "   Package log: " + v.files.packages
@@ -2098,7 +2112,7 @@ async function pollVulns(once){
       renderPackageLog(p);
     }
   }catch(err){}
-  if(once !== true) setTimeout(pollVulns, VULNS && VULNS.scanning ? 1500 : 6000);
+  if(once !== true) setTimeout(pollVulns, VULNS && VULNS.scanning ? 1500 : VULNS && VULNS.reading ? 3000 : 6000);
 }
 
 function renderPackageLog(p){

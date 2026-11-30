@@ -378,6 +378,52 @@ class SystemScanTests(_Base):
             vulns.set_settings({"system_packages": {"log": True}}, "t")
         self.assertFalse(vulns.settings()["system"]["log"])
 
+    def test_unread_system_records_are_not_a_clean_result(self):
+        # the real case: thousands matched, only some read during the scan
+        for name in ("foo", "openssl", "linux-signed"):
+            ver = next(p["source_version"] for p in self.system[1]
+                       if p["source"] == name)
+            self.know_sys(name, ver, "UBUNTU-CVE-%s" % name, vector=HIGH,
+                          fixed="99")
+        with mock.patch.object(vulns, "SYSTEM_MAX_RECORDS", 1):
+            st = vulns.scan("manual")["system"]
+        self.assertEqual((len(st["findings"]), st["counts"]["unread"]), (1, 2))
+        self.assertEqual(st["chip"]["label"], "system 7.5 high, 2 not read yet")
+        store = vulns.load()
+        for vid in list(store["records"]):
+            del store["records"][vid]
+        vulns.save(store)
+        st = vulns.state()["system"]
+        self.assertEqual(st["chip"]["label"], "system 3 not read yet")
+        self.assertNotIn("none known", st["chip"]["label"])
+        self.assertEqual(vulns.fill_records(), 3)
+        st = vulns.state()["system"]
+        self.assertEqual((st["counts"]["open"], st["counts"]["unread"]), (3, 0))
+        self.assertEqual(st["chip"]["label"], "system 7.5 high")
+
+    def test_other_releases_entries_are_not_kept(self):
+        self.know_sys("foo", "1.2-3", "UBUNTU-CVE-big", vector=HIGH, fixed="1.2-4")
+        rec = self.fake.records["UBUNTU-CVE-big"]
+        rec["affected"] += [{"package": {"ecosystem": "Ubuntu:%s:LTS" % r,
+                                         "name": "foo"}, "ranges": []}
+                            for r in ("18.04", "20.04", "22.04")]
+        rec["affected"].append({"package": {"ecosystem": "PyPI", "name": "foo"},
+                                "ranges": []})
+        vulns.scan("manual")
+        kept = [a["package"]["ecosystem"] for a in
+                vulns.load()["records"]["UBUNTU-CVE-big"]["affected"]]
+        self.assertEqual(kept, [ECO, "PyPI"])
+
+    def test_only_the_worst_system_findings_are_sent_to_the_page(self):
+        self.know_sys("foo", "1.2-3", "UBUNTU-CVE-a", vector=HIGH, fixed="2")
+        self.know_sys("openssl", "3.0.13-0ubuntu3.1", "UBUNTU-CVE-b",
+                      vector=CRIT, fixed="4")
+        with mock.patch.object(vulns, "SYSTEM_FINDINGS_SHOWN", 1):
+            st = vulns.scan("manual")["system"]
+        self.assertEqual((len(st["findings"]), st["findings_total"]), (1, 2))
+        self.assertEqual(st["findings"][0]["band"], "critical")
+        self.assertEqual(st["counts"]["open"], 2)
+
     def test_a_system_finding_can_be_accepted(self):
         self.know_sys("foo", "1.2-3", "UBUNTU-CVE-2099-6", vector=HIGH,
                       fixed="1.2-4")
