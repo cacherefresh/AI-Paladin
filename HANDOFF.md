@@ -5,7 +5,7 @@ The current work queue for ℂacheℝefresh's AI-Paladin, so any tool
 Shared conventions are in [AGENTS.md](AGENTS.md). Update this file
 when the queue changes.
 
-Last updated: 2026-11-28, America/New_York.
+Last updated: 2026-11-29, America/New_York.
 
 Agents do not merge pull requests and do not publish packages. Rob
 reviews and merges, and only Rob uploads to TestPyPI, PyPI, a PPA or
@@ -55,7 +55,17 @@ the VS Code Marketplace.
 - Branch names for new work: `feature/...` or `bugfix/...` only,
   cut from `development`. Rob always merges, using the ruleset
   bypass checkbox when required.
-- Version: `0.3.0` (root `VERSION` file).
+- Version: `0.4.0` (root `VERSION` file) on `feature/v0.4.0`;
+  `development` and `sanctuary` are still at `0.3.0` until that branch
+  is merged.
+- v0.4.0 work: branch `feature/v0.4.0`, cut from `development`,
+  committed locally by Claude Code on 2026-11-29 (nine steps: hardware
+  probe and fit; per-bot models and sliders; the US-only model rule;
+  confirmed downloads and custom models; `ai-paladin setup` and Ollama
+  without sudo; K/V cache compression; the dashboard layout; the VS
+  Code side bar and reviewed edits; docs, manual and version). Rob
+  pushes it and opens the PR into `development`. What is in it is in
+  `CHANGELOG.md`. What is still open is under "(e2)" below.
 - TestPyPI: `ai-paladin` 0.3.0 is at
   https://test.pypi.org/project/ai-paladin/ . Production PyPI has
   not been published yet.
@@ -167,14 +177,73 @@ it. The earlier working name `DEVELOPMENT` (all caps) is not used.
 
 ### (e) VS Code extension
 
-**This is the next step.** One platform at a time: the pip package
-is on TestPyPI, then the VS Code extension on its own `feature/`
-branch off `development`, then the Ubuntu PPA. Remaining
-Marketplace work is listed in `DISTRIBUTION/CHECKLIST.md` section 2
-(icon, licence copy, local `.vsix` install, Rob's publisher
-registration and publish). The extension version in
-`vscode/ai-paladin/package.json` must keep matching the root
-`VERSION` file (today 0.3.0).
+**Built on `feature/v0.4.0` (2026-11-29), not yet tried in a real VS
+Code window.** The extension has the side-bar chat, workspace folder
+registration and reviewed edits, plus the icon, licence copy and
+repository links. Remaining Marketplace work is in
+`DISTRIBUTION/CHECKLIST.md` section 2 (a local `.vsix` build and
+install, Rob's publisher registration and publish). The extension
+version in `vscode/ai-paladin/package.json` must keep matching the
+root `VERSION` file (0.4.0 on the branch).
+
+### (e2) Open items on `feature/v0.4.0`, before it is released
+
+These need a running Ollama, a network download or a VS Code window,
+which the session that wrote the code did not use. Each is a check,
+not new code, unless it fails.
+
+1. **US clerk models: measured 2026-11-29** with
+   `bench/clerk_triage.py` (50 labelled requests, the clerk's own
+   prompt; results in `bench/clerk_results.jsonl`): `granite4:micro`
+   40/50 at 170 ms median, `phi4-mini` 35/50 at 251 ms,
+   `qwen3:0.6b` (the old clerk) 19/50 at 166 ms, `granite4:350m`
+   14/50 at 136 ms. The catalog's clerk entries are reordered to
+   match, so `granite4:micro` is recommended. Limits: a 50-request
+   bench set, not real traffic, on one machine. Still open:
+   `granite-embedding:30m` and a `sentry_threshold`, if a US-vendor
+   sentry is wanted beyond `all-minilm`. Also worth a look: every
+   model sent several `qa.answer` requests to the wrong label, which
+   points at the clerk's prompt, not the model.
+2. **Check two Ollama behaviours the code assumes**, against the
+   installed version: (a) two bots on one model with the same
+   load-time options do not make it reload; (c) `OLLAMA_KV_CACHE_TYPE=q8_0`
+   with `OLLAMA_FLASH_ATTENTION=1` lowers the memory `/api/ps` reports
+   (needs the service's environment changed, which takes an
+   administrator here). Confirmed 2026-11-29 on Ollama 0.30.10:
+   (b) `/api/ps` reports `context_length`.
+3. **Run `ai-paladin setup` for real** on a machine without Ollama
+   (the release gate machine is the place): the archive URL, the
+   `sha256sum.txt` format and unpacking with `tar --zstd` are from
+   Ollama's documentation and release page, and were tested only with
+   stand-ins. Do it once in the setup window (it should open by itself
+   on a desktop; check it opens as a small app window, Install Ollama
+   asks to confirm, the log fills, a model downloads) and once with
+   `--terminal`. The window was checked only as a headless screenshot. The
+   default-browser tab and the WSL path (Windows browser through
+   `wslview` / `explorer.exe`, address `localhost`) are tested with
+   stand-ins only; nobody has run them on a Firefox-only desktop or
+   under WSL.
+4. **Try the extension in VS Code**: `npx @vscode/vsce package` in
+   `vscode/ai-paladin/`, install the `.vsix`, open a scratch folder,
+   start `ai-paladin`, ask for a change, accept one edit and reject
+   another. Confirm the side bar loads the console (VS Code's webview
+   content policy is the risk) and that the workspace is registered.
+   Then the starting-point flow, with no router installed (the clean
+   box): the walkthrough opens once; Install shows the command in a
+   modal and runs it in a terminal; Start runs `ai-paladin --no-window`;
+   the side bar turns into the setup page by itself and then the chat.
+   Only the command building, the confirm-before-run and the pages'
+   content are tested (node, stand-in `vscode`); the terminal, the
+   walkthrough and the page switching have never run in VS Code. Two
+   things to look for: whether `python3 -m venv` works on the clean box
+   (Ubuntu ships it as the separate `python3-venv` package, which needs
+   an administrator), and that the package name resolves (it is on
+   TestPyPI only until you publish; set `aiPaladin.installCommand` to
+   the TestPyPI pip line to try it before then).
+5. **Rob reviews two gate changes**: the new `model_origin` section
+   and notification topics in `router/policy.yaml`, and the two block
+   patterns added to `security/policies/commands.yaml`
+   (`ai-paladin setup`, `ollama pull`).
 
 ### (f) Ubuntu PPA
 
@@ -214,33 +283,42 @@ ai-paladin-hook --install --user     # if it was installed for every project
 ai-paladin-hook --status
 ```
 
-### (i) Production PyPI release
+### (i) Release v0.4.0: release branch, TestPyPI, sanctuary, PyPI
 
-This step is gated. Before merging `development` into `sanctuary`,
-Rob publishes the current development build to TestPyPI (0.3.0 is
-already there; if a redo is needed, use `prerelease=rc1`) and
-installs it on a separate, clean Ubuntu machine with Python:
+0.3.0 is on TestPyPI and on production PyPI (tag `v0.3.0`). The
+publishers and the `testpypi` / `pypi` environments work. From v0.4.0
+releases go through a release branch (Rob, 2026-11-29); the full steps
+are in `docs/RELEASING.md` and the rules in `AGENTS.md`, "Branches".
 
-```bash
-python3 -m venv ~/paladin-test && source ~/paladin-test/bin/activate
-pip install -i https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/ ai-paladin==0.3.0
-ai-paladin --version
-ai-paladin --help
-ai-paladin-hook --status
-```
+| # | Step | Who |
+|---|---|---|
+| 1 | Push `feature/v0.4.0` (all commits) | Rob |
+| 2 | Open the PR `feature/v0.4.0` into `development`. Label `v0.4.0 release target`; first line `Release target: v0.4.0`. Summarise from `CHANGELOG.md` 0.4.0; list the gate changes for review (`router/policy.yaml` `model_origin` and topics; `security/policies/commands.yaml` blocks on `ai-paladin setup` and `ollama pull`; `.github/workflows/release.yml` and `ci.yml` now allow `release/v*`); and the open checks in (e2). | Grok bot (or Rob) |
+| 3 | CI green; review; merge into `development` | Rob |
+| 4 | Cut `release/v0.4.0` from `development` and push it | Rob |
+| 5 | If the `testpypi` GitHub environment limits branches, add `release/v*` | Rob |
+| 6 | Actions > Release > Run workflow, from `release/v0.4.0`, target `testpypi`, prerelease blank | Rob (the bot cannot start workflows) |
+| 7 | On the clean Ubuntu box: `pip install -i https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/ ai-paladin==0.4.0`, the smoke tests in `docs/RELEASING.md` step 3, plus (e2) items 3 and 4 | Rob |
+| 8 | If step 7 fails: fix on a `bugfix/` branch cut from `release/v0.4.0`, PR into `release/v0.4.0` (label `v0.4.0 release target`); merge the release branch back into `development`; redo step 6 with `prerelease=rc1` | Grok bot fixes; Rob merges and runs |
+| 9 | Open the promotion PR `release/v0.4.0` into `sanctuary`, label `v0.4.0 release target` | Grok bot (or Rob) |
+| 10 | Merge it with a merge commit | Rob |
+| 11 | On sanctuary: `git tag v0.4.0 && git push origin v0.4.0`; approve the `pypi` environment | Rob |
+| 12 | Merge `sanctuary` back into `development`. Keep `release/v0.4.0`: release branches stay forever | Rob |
+| 13 | Check `pip install ai-paladin==0.4.0` from PyPI; the README logo appears (it loads from the `v0.4.0` tag, so it is broken until step 11) | Rob |
+| 14 | VS Code Marketplace: `npx @vscode/vsce publish` with a short-lived Marketplace PAT, after step 11 (the extension's Install button installs from PyPI) | Rob |
 
-Only after that smoke test passes may `development` be promoted
-into `sanctuary` (merge commit). Then, after the `pypi` Trusted
-Publisher is registered (a PyPI account with 2FA, then a pending
-publisher with environment `pypi`), Rob publishes 0.3.0 from
-sanctuary by pushing a `v0.3.0` tag. The Release workflow waits
-for his approval on the `pypi` environment. Merging to sanctuary
-does not publish; only the tag does. Steps are in
-`docs/RELEASING.md`. Do not pass `prerelease` on a tag.
+Meanwhile `development` is open for v0.5.0 from step 4 on.
 
-[PR #18](https://github.com/cacherefresh/AI-Paladin/pull/18) is the
-open promotion PR. It will pick up this documentation once the
-docs land on `development`.
+Two things to watch:
+
+- **The licence identifier.** 0.4.0 is the first upload with
+  `License-Expression: FSL-1.1-ALv2`. It is on the SPDX list and the
+  local build accepts it, but TestPyPI is the first place PyPI's own
+  check runs. If step 6 is rejected for the licence, stop and tell
+  Rob; do not change the licence to get past it.
+- **No second upload of a version.** A TestPyPI redo uses
+  `prerelease=rc1`, never a `VERSION` change. Do not pass
+  `prerelease` on a tag.
 
 ## How to run the tests
 
@@ -254,8 +332,11 @@ cd ai-paladin
 /tmp/ai-paladin-tests/bin/python -m unittest discover -s tests -v
 ```
 
-As of 2026-11-28, on `feature/development-branch-docs`, that
-suite is **184 passed, 2 skipped** (186 tests run). The skips are:
+As of 2026-11-29, on `feature/v0.4.0`, that suite is **299 passed,
+2 skipped** (301 tests run). One of them,
+`tests/test_vscode_extension.py`, also runs the extension's
+JavaScript edit tests when `node` is installed, and skips that part
+when it is not. The skips are:
 
 - `test_debian_changelog_matches_when_present`, because there is no
   Ubuntu changelog in the tree yet.

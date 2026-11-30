@@ -1,7 +1,7 @@
 """
 AGENTS.md, CLAUDE.md and HANDOFF.md live at the repo root so tools can
 read them, and must not be shipped in the pip package. The same is true
-of assets/ (brand logo and favicons).
+of assets/ (the ℂacheℝefresh and AI-Paladin logos, and the favicons).
 
 Run from ai-paladin/:  python3 -m unittest tests.test_repo_only_docs -v
 """
@@ -15,13 +15,16 @@ _AI_PALADIN = Path(__file__).resolve().parents[1]
 _REPO = _AI_PALADIN.parent
 sys.path.insert(0, str(_AI_PALADIN))
 
-REPO_ONLY = ("AGENTS.md", "CLAUDE.md", "HANDOFF.md")
+REPO_ONLY = ("AGENTS.md", "CLAUDE.md", "HANDOFF.md", "DEVELOPER_NOTES.md")
 REPO_ONLY_DIRS = ("assets/",)
 LOGO_FILES = (
     "assets/logo/cacherefresh-logo-512.gif",
     "assets/logo/cacherefresh-logo-512.png",
     "assets/logo/favicon-32.png",
     "assets/logo/favicon.ico",
+    "assets/logo/ai-paladin-128-teal.gif",
+    "assets/logo/ai-paladin-256-teal.gif",
+    "assets/logo/ai-paladin-512-teal.gif",
 )
 
 

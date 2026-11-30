@@ -7,6 +7,15 @@ Reports status to the router/UI on an interval.
                          picked in the dashboard (models/catalog.yaml)
 - web_tools.py         - the on-prem model's only route to the internet
 - subagents.py         - sentry / clerk / engineer roster
+- bots.py              - which model each bot runs on and with what cores,
+                         GPU share, RAM budget and context; the rules a
+                         model must pass; custom models
+- ollama_service.py    - is Ollama answering, who started it, and which
+                         K/V cache type it was started with. Starts a
+                         user-level Ollama when there is no system service;
+                         never touches a system service
+- edits.py             - turns the on-prem model's edit blocks into checked
+                         proposals with a diff. Never writes a file
 
 ## Internet access for the on-prem model
 

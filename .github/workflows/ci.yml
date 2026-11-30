@@ -4,7 +4,7 @@ name: CI
 
 on:
   push:
-    branches: [sanctuary, development, "feature/**", "bugfix/**"]
+    branches: [sanctuary, development, "release/**", "feature/**", "bugfix/**"]
   pull_request:
 
 permissions:

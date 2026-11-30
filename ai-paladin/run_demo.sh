@@ -58,9 +58,12 @@ case "$CMD" in
   restart) stop; [ "$SEED" = 1 ] && exec "$0" start --with-sample-logs; exec "$0" start ;;
   start)
     stop
-    command -v ollama >/dev/null || { echo "ollama not found on PATH"; exit 1; }
+    # The demo wants Ollama already up and warm. (Started plainly with
+    # `ai-paladin`, the router starts a user-level Ollama itself.)
+    command -v ollama >/dev/null || [ -x "$HOME/.local/share/ai-paladin/ollama/bin/ollama" ] \
+      || { echo "Ollama is not installed. Run:  ai-paladin setup   (asks before each download; no sudo)"; exit 1; }
     curl -sf -m 3 http://localhost:11434/api/tags >/dev/null \
-      || { echo "ollama is not responding on :11434 - run 'ollama serve'"; exit 1; }
+      || { echo "ollama is not responding on :11434 - run 'ollama serve' (or, for a system service: sudo systemctl start ollama)"; exit 1; }
     mkdir -p logs
     [ "$SEED" = 1 ] && seed_sample_logs
     # --demo: config from ./config (the demo keywords overlay), logs to ./logs

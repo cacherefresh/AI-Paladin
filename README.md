@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/logo/cacherefresh-logo-512.png" width="160" alt="Cache Refresh"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/cacherefresh/AI-Paladin/v0.4.0/assets/logo/ai-paladin-256-teal.gif" width="200" alt="AI-Paladin - Cache Refresh security"></p>
 
 # AI-Paladin - An AI-Org-Router
 
@@ -11,7 +11,76 @@ Security Focused, Alpha protector and token reducer by using a distributed mesh 
 see it in action here:
   https://www.youtube.com/watch?v=NSmWy5zOFI4
 
-## Run it
+## Install and run
+
+```bash
+pip install ai-paladin      # installs the router. Downloads nothing else.
+ai-paladin setup            # opens the setup window: checks this machine,
+                            # recommends a model for each bot, and installs
+                            # Ollama and those models - each only after you
+                            # confirm. No sudo.
+ai-paladin                  # start -> http://localhost:8722
+```
+
+### The setup window
+
+`ai-paladin setup` opens a small **AI-Paladin Setup** window. It also opens
+by itself when you run `ai-paladin` and Ollama or a bot's model is missing.
+
+```
+ ┌─ AI-Paladin Setup ──────────────────────────────┐
+ │ 1 This machine     ✓ 12 cores · 92 GB · 8 GB GPU │
+ │ 2 Ollama           [ Install Ollama ]            │
+ │ 3 A model per bot  sentry   all-minilm      ✓    │
+ │                    clerk    granite4:micro [Download]
+ │                    engineer gpt-oss:20b     ✓    │
+ │ 4 Done             [ Open the console ]          │
+ └──────────────────────────────────────────────────┘
+```
+
+The window is a page the router serves on 127.0.0.1, shown by a browser
+you already have. No particular browser and no GUI toolkit is needed
+(Python's Tk needs a system package and sudo on Ubuntu, so it is not used):
+
+| You have | What opens |
+|---|---|
+| Chrome, Chromium, Edge or Brave | A small app window, no tabs or address bar, with its own profile folder |
+| Any other default browser (Firefox, ...) | An ordinary tab in it, on any distribution |
+| WSL | A tab in the Windows default browser, at `http://localhost:8722/setup`. This relies on WSL's own localhost forwarding (on by default in WSL 2) |
+| No screen (SSH, a server) | Nothing; setup asks its questions in the terminal |
+
+The address is printed in the terminal too, so you can open it yourself.
+The terminal version is also `ai-paladin setup --terminal`. `ai-paladin --no-window`
+(or `AI_PALADIN_NO_WINDOW=1`) starts the router without it.
+
+Starting from VS Code instead? The extension's side bar shows the same
+setup page, and offers to install and start the router first; see
+[vscode/ai-paladin/README.md](vscode/ai-paladin/README.md).
+
+The window and the terminal run the same steps on the same code. Every
+change goes through the router: the API token, a single-use confirmation
+for each download that shows its source and size first, and a refusal
+while the sovereign posture is armed.
+
+Setup is the only place anything is fetched, one confirmation per download:
+
+| Step | What it does |
+|---|---|
+| This machine | Cores, RAM, GPUs, free disk, and how Ollama is installed. Each value is marked *detected* or *assumed*. `ai-paladin doctor` prints just this. |
+| Ollama | If it is missing, installs it **for your user only**, under `~/.local/share/ai-paladin/ollama`, from Ollama's official release archive, after checking its SHA-256 against the release's own list. That check shows the download is complete and matches what was published; it is not a signature. A system-wide install is an administrator's command, which setup prints and never runs. |
+| Models | Recommends one model per bot that fits this machine and passes the model rules below, and offers to download each. |
+
+In the terminal, `--dry-run` says what it would do and downloads nothing;
+`--yes` answers yes to everything. A node pinned to the sovereign posture downloads nothing.
+
+When you run `ai-paladin` and Ollama is not answering: if there is no system
+service, AI-Paladin starts Ollama itself as your user (loopback only) and
+stops it again on exit. If Ollama is a system service, AI-Paladin never
+starts or reconfigures it - that takes sudo - and tells you the command. If
+Ollama is not installed, the router still starts and says to run
+`ai-paladin setup`.
+
+### The demo, from a checkout
 
 ```bash
 cd ai-paladin
@@ -68,7 +137,8 @@ version in your settings folder:
 |---|---|
 | `keywords.yaml` | **Overlay.** Lists changes: `groups`, `add_terms`, `remove_terms`, `remove_groups`, `add_paths`, `remove_paths`. Leaving a term out removes nothing; only naming it under `remove_*` does. Updated defaults still reach you. |
 | `policy.yaml`, `roster.yaml`, `catalog.yaml` | **Replaces** the shipped file whole, if present. |
-| `local_models.yaml` | Written by the dashboard's model picker. |
+| `local_models.yaml` | Written by the dashboard: each bot's model, cores, GPU share, RAM budget and context; the GPU switch; the K/V cache type; and, if you switched it off, the model-origin rule. |
+| `custom_models.yaml` | Models you added (Settings > Add a model, or `ai-paladin models add`). They join the shipped catalog. |
 | `web_accounts.yaml` | Sign-in secrets. Yours to write; keep it `chmod 600`. |
 
 Every boot prints each file in force, where it came from and its checksum.
@@ -116,23 +186,142 @@ audited; lifting `sovereign` is logged as critical. The egress guard is
 **process-level**: it covers every socket the router opens, not the rest of
 the machine. It is not a host firewall and not an air gap.
 
-### On-prem model (dashboard: model picker)
+### Dashboard layout
 
-| Where | Setting |
+Two menus fold away so the chat has the room while you work:
+
+| Menu | Where | What is in it |
+|---|---|---|
+| **Settings** | drops down from the top | Posture, internet access, the model rules, a row per bot, the model list, add a model, this machine's hardware |
+| **Metrics** | the right-hand bar; folds to a strip | Node states, latency, the session ledger, K/V cache saving, each bot's resources, and the full path of every audit file |
+
+Both can be open at once or both closed, and the browser remembers. The
+current posture stays visible in the header. `/?open=settings,metrics` opens
+them from a link.
+
+### Bots and their models (Settings > Bots)
+
+The router is a small org chart of **bots**, each running one local model:
+
+| Bot | Job | Default model |
+|---|---|---|
+| `sentry` | Semantic gate: catches a protected term that was reworded | `all-minilm` |
+| `clerk` | Triage: labels each task | the first installed US clerk model in the catalog (`granite4:micro`, the most accurate of those measured)  |
+| `engineer` | The on-prem model that answers | `gpt-oss:20b` |
+
+Each bot has its own row of controls. What each one really does:
+
+| Control | Effect |
 |---|---|
-| `models/catalog.yaml` | The models offered, `default`, `fallback`, and `license_allowlist` (Apache-2.0, MIT). A model whose licence is not on the list is shown but cannot be selected. |
-| `local_models.yaml` in your settings folder | This machine's selection, written by the dashboard. |
+| Model | Any catalog model listed for that bot that passes the model rules and is downloaded. |
+| Cores | Ollama's `num_thread` for that bot's requests. Exact. |
+| GPU share | Share of the model's layers placed on the GPU (`num_gpu`). 0 is CPU only. |
+| RAM budget | **A budget the router enforces, not an operating-system limit.** A model whose need (weights + K/V cache + overhead) exceeds it is refused, and the context length is shortened to fit. Ollama's real usage is shown next to it under Metrics. |
+| Context | The context length asked for (`num_ctx`). |
 
-The server never downloads a model - pulling is egress. A missing model is
-shown with the `ollama pull` command for a person to run.
+**The same model for several bots.** Two bots may use one model; Ollama then
+keeps a single copy in memory. Because Ollama reloads a model whenever its
+load-time options differ, bots sharing a model share cores, GPU share and
+context (the row shows "shared with ..."), and keep their own per-request
+settings. This is how a small machine runs the clerk and the on-prem bot on
+one 2 GB model.
+
+A bot with no model that passes the rules is **stopped**. It never falls
+back to a model a rule refuses. A stopped sentry or clerk only removes
+advice: the keyword gate runs without them.
+
+### Model rules (Settings > Model rules and hardware switches)
+
+| Rule | Default | Enforced |
+|---|---|---|
+| **Only US models** (`model_origin` in `router/policy.yaml`) | **On** | By the router, for every bot, in four places: when a model is selected, at boot, in the worker just before a request, and when a download is asked for. |
+| Licence allowlist (`license_allowlist` in `models/catalog.yaml`) | Apache-2.0, MIT | Same four places. A model with another licence is listed and cannot be used. |
+
+What "US" means, and its limit, in one sentence: the rule checks the
+`origin` recorded for the model in the catalog - the country of the vendor
+that released it - and does not verify where a file of weights came from.
+For a model you add yourself, the origin is what you declared.
+
+Switching the US-only rule off is a person's decision: it takes a
+confirmation the router issues for that exact change, is written to the
+audit log, and is printed at every boot as **WEAKENED** for as long as it
+stays off. Set `model_origin.lock: true` to make the dashboard unable to
+switch it off. A `policy.yaml` that does not mention the rule still
+restricts to US.
+
+On a machine upgraded from v0.3 this stops the old clerk model
+(`qwen3:0.6b`, Alibaba) until a US clerk model is installed;
+`ai-paladin setup` offers one.
+
+### GPU switch and the best model for coding
+
+**Use the GPU** applies to every bot; off forces CPU. With it on, the fit
+calculation plans on the largest discrete card's VRAM, each model in the
+list is placed in a tier (shown as a colour **and** a text label), and the
+model the catalog ranks best for coding that fits this machine is marked
+**best for coding here**.
+
+| Tier | Meaning |
+|---|---|
+| GPU, room to spare / GPU, fills it | Fits in VRAM |
+| split between GPU and RAM | Part VRAM, and no more than half the RAM for the rest |
+| CPU, room to spare | CPU only, half the RAM or less |
+| heavy | Takes more than half the RAM |
+| will not fit | Shown disabled, with the reason |
+
+Speeds shown are **estimates** (memory bandwidth divided by the bytes read
+per token) and say so.
+
+### Downloading models and adding your own
+
+A model that is not downloaded is greyed out, with a **Download** button.
+Models are never downloaded unasked:
+
+- The download starts only after you confirm that one model; the dialog
+  states its size and that it comes from the Ollama registry.
+- It is refused while the sovereign posture is armed, and for any model the
+  licence or origin rule refuses.
+- Start, finish, failure and every refusal are written to the audit log and
+  to `metrics.jsonl`.
+
+The outbound connection is made by Ollama, not by the router, so the
+router's process-level egress guard does not cover it - which is why the
+posture is checked in code before Ollama is asked.
+
+The built-in list is a starting guess for modest hardware. **Add a model**
+(Settings > Models, or `ai-paladin models add`) writes it to
+`custom_models.yaml`; the licence and origin rules apply to it like any
+other. `ai-paladin models` lists everything and why anything is blocked.
+
+### K/V cache compression, and TurboQuant
+
+Each loaded model keeps a cache that grows with its context length.
+**K/V cache compression** (Settings) shrinks it: `q8_0` to about half,
+`q4_0` to about a quarter. It is a setting of the Ollama process, so it
+applies to every model and takes effect when Ollama restarts:
+
+| Ollama is | Changing the type |
+|---|---|
+| started by AI-Paladin | Applied for you: AI-Paladin restarts the Ollama it started. No sudo. |
+| a system service | Not applied. The dashboard shows the command for an administrator. |
+
+Settings never shows the type you chose as if it were in force; Metrics
+shows what the running Ollama was actually started with, and three kinds of
+figure, kept apart:
+
+| Figure | Where it comes from |
+|---|---|
+| **Measured** | Ollama's own memory figure for the loaded model, recorded under each cache type. A saving is called measured only once the same model at the same context has been seen under both `f16` and the compressed type. |
+| **Calculated** | The cache size from the model's own dimensions, times the context, times the bytes per value of each type. |
+| **TurboQuant estimate** | What a 3-bit TurboQuant cache would save. **It is not running:** no Ollama or mainline llama.cpp build includes TurboQuant (the llama.cpp request was closed in August 2026; its rotation step was merged, and is what `q8_0` / `q4_0` use). The row is arithmetic, labelled as an estimate. |
 
 ### Running several models at once
 
 Ollama is the service; a model is the file it loads into memory to answer.
 **One Ollama service can keep several models loaded at once**, as long as
-they fit in memory. The demo already does: while the on-prem model answers,
-`all-minilm` runs the sentry check and `qwen3:0.6b` runs the clerk
-(`agents/roster.yaml`).
+they fit in memory. AI-Paladin already does: while the on-prem model
+answers, the sentry's embedding model and the clerk's small model are
+loaded too.
 
 **How Ollama handles it**
 
@@ -150,7 +339,9 @@ they fit in memory. The demo already does: while the on-prem model answers,
 | `OLLAMA_NUM_PARALLEL` | How many requests each model handles at the same time. |
 | `OLLAMA_MAX_QUEUE` | How many requests can wait before new ones are rejected. |
 
-To change one, add it to the service, then restart Ollama:
+To change one where Ollama runs as a system service (this needs sudo; the
+Ollama AI-Paladin starts itself takes them from your shell environment
+instead), add it to the service, then restart Ollama:
 
 ```bash
 sudo systemctl edit ollama
@@ -166,9 +357,9 @@ ollama ps        # what is loaded, and how much memory each takes
 | Model | Download | Role |
 |---|---|---|
 | `all-minilm` | 0.05 GB | sentry |
-| `qwen3:0.6b` | 0.5 GB | clerk |
+| `granite4:micro` | 2.1 GB | clerk |
 | `gpt-oss:20b` | 13.8 GB | default on-prem model |
-| `devstral-small-2` | 15.2 GB | fallback |
+| `devstral-small-2` | 15.2 GB | picker option (Mistral, France: not selectable while the US-only rule is on) |
 | `gemma4:26b` | 18.7 GB | picker option |
 | `gpt-oss:120b` | 65.4 GB | picker option |
 
@@ -278,7 +469,7 @@ PreToolUse hook - **only once you install it**
 
 | File | Enforced by | What |
 |---|---|---|
-| `commands.yaml` | hook | Blocked shell commands; where file-writing tools may write |
+| `commands.yaml` | hook | Blocked shell commands, including `ai-paladin setup` and `ollama pull` (a download is a person's decision); where file-writing tools may write |
 | `packages.yaml` | hook | Package installs: allowlist, pinned versions, nothing from URLs or files. Checksums and the approval queue: **not yet** |
 | `behavioral_rules.yaml` | hook and router | credential-path-access (router: credential files are never given to the on-prem model; hook: refused), fence-probing (both), unknown-egress (router, with an allowlist), mass-file-touch, out-of-scope-path and backup-tamper (hook). extension-rewrite-spread: **not yet** |
 
@@ -314,11 +505,36 @@ it reports tokens only, never a guessed dollar figure.
 
 Each subagent - `sentry` (semantic gate), `clerk` (triage), `engineer`
 (on-prem execution), `consultant` (BIG-AI escalation) - has an `enabled` flag
-and a model; the local ones also have a `budget_ms`. `sentry`'s `threshold`
+and a default model; the local ones also have a `budget_ms`. The model a
+local bot really runs on is the dashboard's choice for it, subject to the
+model rules above. A sentry model needs a measured `sentry_threshold` in the
+catalog before it can be selected, because a match threshold belongs to the
+embedding model it was measured for. `sentry`'s `threshold`
 sets how close a paraphrase must be to a protected term to count as a match;
 if it is unavailable the router falls back to the exact keyword gate alone,
 never weaker. `typo_gate` (`enabled`, `min_similarity: 0.85`) catches
 misspelled protected terms such as "pricng engnie" - arithmetic, no model.
+
+## VS Code extension
+
+[`vscode/ai-paladin/`](vscode/ai-paladin/) puts AI-Paladin in the VS Code
+side bar, so you can work with your on-prem model where you would otherwise
+open a cloud assistant.
+
+- **Chat** in the side bar, with Settings and Metrics folded away.
+- **Your project folder** is registered with the router, which reads it
+  through the same gates as everything else.
+- **Reviewed edits.** Ask for a change and the on-prem model proposes it.
+  The router checks where each edit would land (inside the project, not a
+  credential file, not a file that decides what AI-Paladin enforces), VS
+  Code shows the diff, and the file changes only when you press **Accept**.
+  The router never writes to your project.
+- **Posture** in the status bar. The extension has no command that changes
+  it.
+
+The on-prem model answers and proposes edits; it does not run commands or
+tests. The router and VS Code must be on the same machine. Details and
+limits are in the [extension README](vscode/ai-paladin/README.md).
 
 ## Uninstalling
 
@@ -410,7 +626,22 @@ We are ℂomplex people but have all ℝeal lives... Peace On Earth 🕊🐦‍�
 
 ## License
 
-Open source under a **modified Apache License 2.0**. The only modification is
-a non-binding dedication and statement of principles added as a preamble. The
-license terms themselves are the Apache License 2.0, word for word. See
+Source available under the **Functional Source License 1.1, Apache 2.0
+future licence** (`FSL-1.1-ALv2`), with a non-binding dedication and
+statement of principles added as a preamble. The license terms themselves are
+the FSL 1.1 as published at [fsl.software](https://fsl.software/), unaltered.
+
+In short (the license text governs):
+
+- **You may** use, copy, change and redistribute AI-Paladin, including
+  running it in your organisation's internal systems, for education and
+  research, and in professional services you provide to someone who uses it.
+- **You may not** offer it, or something substantially like it, to others as
+  a commercial product or service that competes with it.
+- **Two years after each version is released**, that version is also
+  available under the Apache License 2.0.
+- Versions released before 0.4.0 were licensed under the Apache License 2.0
+  and remain so.
+
+Commercial licences are available from ℂacheℝefresh. See
 [LICENSE](LICENSE) and [NOTICE](NOTICE).

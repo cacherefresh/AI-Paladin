@@ -1,20 +1,34 @@
 {
   "name": "ai-paladin",
   "displayName": "ℂacheℝefresh's AI-Paladin",
-  "description": "Shows the AI-Paladin router's egress posture in the status bar, and opens its console. Read-only: this extension never changes the posture.",
-  "version": "0.3.0",
+  "description": "Chat with your on-prem AI-Paladin router from the VS Code side bar, review the edits it proposes as diffs, and see its egress posture in the status bar. Starting here? It walks you through installing and setting up the router. The router enforces; this extension only shows, and applies an edit when you accept it.",
+  "version": "0.4.0",
   "publisher": "cacherefresh",
-  "license": "Apache-2.0",
+  "license": "FSL-1.1-ALv2",
+  "icon": "media/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/cacherefresh/AI-Paladin.git",
+    "directory": "vscode/ai-paladin"
+  },
+  "homepage": "https://github.com/cacherefresh/AI-Paladin#readme",
+  "bugs": {
+    "url": "https://github.com/cacherefresh/AI-Paladin/issues"
+  },
   "engines": {
     "vscode": "^1.85.0"
   },
   "categories": [
+    "AI",
+    "Chat",
     "Other"
   ],
   "keywords": [
     "ai-paladin",
     "cacherefresh",
     "on-prem",
+    "ollama",
+    "local llm",
     "egress",
     "security"
   ],
@@ -23,14 +37,74 @@
   ],
   "main": "./extension.js",
   "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "aiPaladin",
+          "title": "AI-Paladin",
+          "icon": "media/paladin.svg"
+        }
+      ]
+    },
+    "views": {
+      "aiPaladin": [
+        {
+          "type": "webview",
+          "id": "aiPaladin.chat",
+          "name": "Chat",
+          "contextualTitle": "AI-Paladin"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "aiPaladin.reloadChat",
+          "when": "view == aiPaladin.chat",
+          "group": "navigation"
+        },
+        {
+          "command": "aiPaladin.openInBrowser",
+          "when": "view == aiPaladin.chat"
+        }
+      ]
+    },
     "commands": [
       {
+        "command": "aiPaladin.focusChat",
+        "title": "AI-Paladin: Open Chat"
+      },
+      {
+        "command": "aiPaladin.reloadChat",
+        "title": "AI-Paladin: Reload Chat"
+      },
+      {
         "command": "aiPaladin.openConsole",
-        "title": "AI-Paladin: Open Console"
+        "title": "AI-Paladin: Open Console in a Panel"
       },
       {
         "command": "aiPaladin.openInBrowser",
         "title": "AI-Paladin: Open Console in Browser"
+      },
+      {
+        "command": "aiPaladin.getStarted",
+        "title": "AI-Paladin: Get Started"
+      },
+      {
+        "command": "aiPaladin.installRouter",
+        "title": "AI-Paladin: Install the Router"
+      },
+      {
+        "command": "aiPaladin.startRouter",
+        "title": "AI-Paladin: Start the Router"
+      },
+      {
+        "command": "aiPaladin.openSetup",
+        "title": "AI-Paladin: Set Up Ollama and Models"
+      },
+      {
+        "command": "aiPaladin.openWalkthrough",
+        "title": "AI-Paladin: Open the VS Code Walkthrough"
       }
     ],
     "configuration": {
@@ -39,7 +113,8 @@
         "aiPaladin.endpoint": {
           "type": "string",
           "default": "http://127.0.0.1:8722",
-          "markdownDescription": "Base URL of the AI-Paladin router. The router binds to loopback only; pointing this at a remote host will not work and is not supported."
+          "markdownDescription": "Base URL of the AI-Paladin router. The router binds to loopback only; pointing this at a remote host will not work and is not supported.",
+          "scope": "machine"
         },
         "aiPaladin.pollSeconds": {
           "type": "number",
@@ -52,8 +127,83 @@
           "type": "boolean",
           "default": true,
           "description": "Keep the status bar item visible when the router is not running. Turn off to hide it entirely until the router comes up."
+        },
+        "aiPaladin.command": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "The command that starts the router, if it is not where the extension looks (the folder **Install** uses, then your `PATH`). For example the full path to `ai-paladin` in your own virtual environment. `--no-window` is added. Machine-level: a workspace cannot set it."
+        },
+        "aiPaladin.installCommand": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "The command **Install** runs in a terminal, after you confirm. Empty: create a virtual environment in `~/.local/share/ai-paladin/venv` and `pip install ai-paladin` into it. Never sudo. Machine-level: a workspace cannot set it."
         }
       }
+    },
+    "walkthroughs": [
+      {
+        "id": "aiPaladin.start",
+        "title": "Get Started with AI-Paladin",
+        "description": "(A product of ℂache ℝefresh - 🕊PeaceOnEarth(POE)🐦‍⬛)\nFrom a fresh install to an on-prem chat in four steps. Nothing is downloaded without your say-so, and nothing needs sudo.",
+        "steps": [
+          {
+            "id": "install",
+            "title": "Install the router",
+            "description": "AI-Paladin's router is a Python program that runs on this machine. Install shows you the exact command and runs it in a terminal, as you, without sudo.\n[Install the router](command:aiPaladin.installRouter)",
+            "media": {
+              "markdown": "media/walkthrough/install.md"
+            },
+            "completionEvents": [
+              "onCommand:aiPaladin.installRouter"
+            ]
+          },
+          {
+            "id": "start",
+            "title": "Start it",
+            "description": "The router runs in a terminal you can see, on 127.0.0.1 only. Stop it there with Ctrl+C.\n[Start AI-Paladin](command:aiPaladin.startRouter)",
+            "media": {
+              "markdown": "media/walkthrough/start.md"
+            },
+            "completionEvents": [
+              "onCommand:aiPaladin.startRouter"
+            ]
+          },
+          {
+            "id": "setup",
+            "title": "Set up Ollama and the models",
+            "description": "The router checks this machine, recommends a model for each bot, and asks before each download. Nothing needs sudo.\n[Open setup](command:aiPaladin.openSetup)",
+            "media": {
+              "markdown": "media/walkthrough/setup.md"
+            },
+            "completionEvents": [
+              "onCommand:aiPaladin.openSetup"
+            ]
+          },
+          {
+            "id": "chat",
+            "title": "Chat, and review edits",
+            "description": "Ask from the side bar. A change the on-prem model proposes opens as a diff; a file changes only when you press Accept.\n[Open the chat](command:aiPaladin.focusChat)",
+            "media": {
+              "markdown": "media/walkthrough/chat.md"
+            },
+            "completionEvents": [
+              "onCommand:aiPaladin.focusChat"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "In an untrusted workspace the chat and status bar work, but the folder is not registered with the router and proposed edits are never applied."
+    },
+    "virtualWorkspaces": {
+      "supported": "limited",
+      "description": "Edits need a local folder on the same machine as the router."
     }
   }
 }

@@ -5,14 +5,36 @@
 # (docs/ROADMAP.md section 8, phase 3). Nothing here is a gate: choosing a
 # model never changes what the router lets out of the building.
 #
-# The server never downloads a model - pulling one is egress. A model that is
-# not installed is shown with the exact pull command for a person to run.
+# A model is never downloaded unasked - pulling one is egress. A model that
+# is not installed is shown greyed, with a Download button. The download
+# starts only after a person confirms that one model (size and source are
+# shown), and is refused while the sovereign posture is armed
+# (ai_paladin/server/downloads.py). `ai-paladin setup` offers the same in a
+# terminal, one yes/no per model.
 #
-# Selection order: entries are listed best-first within their role.
-# Checked 2026-11-19 against the Ollama registry and the Hugging Face API.
+# Your own models go in custom_models.yaml in your settings folder (or use
+# Settings > Add a model). They join this list; the licence allowlist and
+# the origin rule apply to them too.
+#
+# Selection order: entries are listed best-first within their role. The
+# recommendation for a bot is the first entry for its role that fits the
+# machine comfortably (ai_paladin/router/fit.py).
+#
+# Per entry:
+#   roles     which bots may use it: sentry (embedding), clerk (small, fast
+#             triage), engineer (the on-prem model that answers)
+#   origin    the country of the vendor that released it. This is what the
+#             American-only rule checks. It is a label recorded here; nothing
+#             verifies where a file of weights came from.
+#   params_b / active_b   total and per-token-active parameters, billions.
+#             A mixture-of-experts model reads only its active share, which
+#             is what the speed estimate uses.
+#
+# Checked 2026-11-19 against the Ollama registry and the Hugging Face API;
+# the sentry and clerk entries on 2026-11-29.
 # =============================================================================
 
-version: 1
+version: 2
 
 # ROADMAP section 8: open-weight, OSI-licensed only. An entry whose licence is
 # not on this list is shown in the picker but cannot be selected, with the
@@ -35,9 +57,11 @@ labels:
     text: research / planning
     color: "#a855f7"
 
-# Used when nothing is selected yet, or the selection is not installed.
+# The on-prem bot's model when nothing is selected. If it cannot be used
+# (not downloaded, or refused by a rule), the first entry below that is
+# listed for the engineer, downloaded and allowed is used instead - never a
+# model a rule refuses (ai_paladin/nodes/bots.py).
 default: gpt-oss:20b
-fallback: devstral-small-2:latest
 
 models:
 
@@ -46,6 +70,9 @@ models:
     vendor: OpenAI
     origin: US
     labels: [research-planning, coding]
+    roles: [engineer]
+    params_b: 117
+    active_b: 5.1
     params: 117B total, 5.1B active (MoE)
     weights_gb: 65.4
     capabilities: [tools, thinking]
@@ -64,6 +91,9 @@ models:
     vendor: OpenAI
     origin: US
     labels: [research-planning]
+    roles: [engineer]
+    params_b: 21
+    active_b: 3.6
     params: 21B total, 3.6B active (MoE)
     weights_gb: 13.8
     capabilities: [tools, thinking]
@@ -81,6 +111,9 @@ models:
     vendor: Google
     origin: US
     labels: [research-computer, research-planning]
+    roles: [engineer]
+    params_b: 26
+    active_b: 4
     params: 26B total, ~4B active (MoE)
     weights_gb: 18.7
     capabilities: [tools, vision, thinking]
@@ -99,6 +132,9 @@ models:
     vendor: Recursive
     origin: US
     labels: [coding]
+    roles: [engineer]
+    params_b: 39.8
+    active_b: 2.5
     params: 39.8B total, ~2.5B active (MoE)
     weights_gb: 22.9
     capabilities: [tools, thinking]
@@ -116,6 +152,9 @@ models:
     vendor: Mistral AI
     origin: FR
     labels: [coding]
+    roles: [engineer]
+    params_b: 24
+    active_b: 24
     params: 24B dense
     weights_gb: 15.2
     capabilities: [tools]
@@ -126,7 +165,150 @@ models:
     huggingface: hf.co/unsloth/Devstral-Small-2-24B-Instruct-2512-GGUF:Q4_K_M
     notes: >
       The original engineer. Dense, so every one of its 24B weights is read
-      per token: measured 4.94 tok/s on this CPU (bench/). Kept as the fallback.
+      per token: measured 4.94 tok/s on this CPU (bench/). A French vendor, so
+      it cannot be selected while the US-only rule is on.
+
+  - id: granite4:tiny-h
+    name: Granite 4 Tiny (7B)
+    vendor: IBM
+    origin: US
+    labels: [coding, research-planning]
+    roles: [engineer]
+    params_b: 7
+    active_b: 1
+    weights_gb: 4.2
+    capabilities: [tools]
+    think: null
+    max_tokens: 900
+    license: Apache-2.0
+    license_url: https://ollama.com/library/granite4
+    notes: >
+      Small enough for an 8 GB graphics card. A mixture-of-experts model
+      with about 1B weights active per token. Not yet measured in bench/.
+
+  # --- clerk: small and fast, runs on every task --------------------------
+
+  - id: granite4:micro
+    name: Granite 4 Micro (3B)
+    vendor: IBM
+    origin: US
+    labels: []
+    roles: [clerk, engineer]
+    params_b: 3
+    active_b: 3
+    weights_gb: 2.1
+    capabilities: [tools]
+    think: null
+    max_tokens: 600
+    license: Apache-2.0
+    license_url: https://ollama.com/library/granite4
+    notes: >
+      The recommended clerk. Measured 2026-11-29 on a Ryzen AI 9 HX 370
+      with bench/clerk_triage.py: 40 of 50 triage requests right (80%),
+      median 170 ms. That is a 50-request bench set, not real traffic. One
+      copy in memory can serve both the clerk and the on-prem bot on a
+      small machine.
+
+  - id: phi4-mini:latest
+    name: Phi-4 mini (3.8B)
+    vendor: Microsoft
+    origin: US
+    labels: []
+    roles: [clerk, engineer]
+    params_b: 3.8
+    active_b: 3.8
+    weights_gb: 2.5
+    capabilities: [tools]
+    think: null
+    max_tokens: 600
+    license: MIT
+    license_url: https://huggingface.co/microsoft/Phi-4-mini-instruct
+    notes: >
+      MIT-licensed small model with tool calling. As a clerk, measured
+      2026-11-29 (bench/clerk_triage.py): 35 of 50 right (70%), median
+      251 ms.
+
+  - id: granite4:350m
+    name: Granite 4 Nano 350M
+    vendor: IBM
+    origin: US
+    labels: []
+    roles: [clerk]
+    params_b: 0.35
+    active_b: 0.35
+    weights_gb: 0.7
+    capabilities: [tools]
+    think: null
+    max_tokens: 64
+    license: Apache-2.0
+    license_url: https://ollama.com/library/granite4
+    notes: >
+      The smallest US-vendor clerk, for machines with very little memory.
+      Fast but inaccurate: measured 2026-11-29 (bench/clerk_triage.py) at
+      14 of 50 right (28%), median 136 ms - below the old qwen3:0.6b clerk.
+      Listed after the models that triage better.
+
+  - id: qwen3:0.6b
+    name: Qwen3 0.6B
+    vendor: Alibaba
+    origin: CN
+    labels: []
+    roles: [clerk]
+    params_b: 0.6
+    active_b: 0.6
+    weights_gb: 0.5
+    capabilities: [tools, thinking]
+    think: false
+    max_tokens: 64
+    license: Apache-2.0
+    license_url: https://huggingface.co/Qwen/Qwen3-0.6B
+    notes: >
+      The clerk through v0.3: 124 tok/s, measured; 19 of 50 right (38%),
+      median 166 ms, on bench/clerk_triage.py (2026-11-29). Not a US
+      vendor, so it cannot be selected while the American-only rule is on.
+
+  # --- sentry: embedding models -------------------------------------------
+
+  - id: all-minilm:latest
+    name: all-MiniLM-L6-v2
+    vendor: sentence-transformers (Hugging Face) on a Microsoft base model
+    origin: US
+    origin_note: >
+      Mixed history: the base model is Microsoft's MiniLM, and the
+      sentence-transformers project that trained this version began at a
+      German university and is now maintained by Hugging Face. Counted as US
+      by the owner's decision (2026-11-29).
+    labels: []
+    roles: [sentry]
+    params_b: 0.022
+    active_b: 0.022
+    weights_gb: 0.05
+    capabilities: [embed]
+    think: null
+    license: Apache-2.0
+    license_url: https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2
+    sentry_threshold: 0.50
+    notes: >
+      The sentry's model. The match threshold in agents/roster.yaml was
+      measured for this model.
+
+  - id: granite-embedding:30m
+    name: Granite Embedding 30M
+    vendor: IBM
+    origin: US
+    labels: []
+    roles: [sentry]
+    params_b: 0.03
+    active_b: 0.03
+    weights_gb: 0.06
+    capabilities: [embed]
+    think: null
+    license: Apache-2.0
+    license_url: https://ollama.com/library/granite-embedding
+    notes: >
+      A US-vendor alternative for the sentry. It has no measured match
+      threshold yet, so it cannot be selected for the sentry until one is
+      recorded here as sentry_threshold.
 
   # --- shown, not selectable: licence is not on the allowlist -------------
 
@@ -135,6 +317,9 @@ models:
     vendor: Poolside
     origin: US / FR
     labels: [coding]
+    roles: [engineer]
+    params_b: 33
+    active_b: 3
     params: 33B total, 3B active (MoE)
     weights_gb: 20.3
     capabilities: [tools]
@@ -152,6 +337,9 @@ models:
     vendor: NVIDIA
     origin: US
     labels: [research-planning]
+    roles: [engineer]
+    params_b: 30
+    active_b: 3
     params: 30B total, 3B active (hybrid MoE)
     weights_gb: 18.9
     capabilities: [tools, thinking]

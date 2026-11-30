@@ -31,6 +31,10 @@ block:
   - pattern: "wget .*\\| *(ba)?sh"
   - pattern: "nc -l"                              # reverse shells
   - pattern: "history -c"                         # anti-forensics
+  # Downloading Ollama or a model is egress and a person's decision
+  # (ai-paladin setup asks a yes/no for each). An agent does not start one.
+  - pattern: "ai-paladin\\s+setup"
+  - pattern: "ollama\\s+pull"
 
 # Where the agent's Write / Edit / MultiEdit / NotebookEdit tools may write.
 # deny wins over allow. ${TASK_WORKSPACE} is the project folder Claude Code

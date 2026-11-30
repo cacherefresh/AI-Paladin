@@ -43,6 +43,20 @@ def _read_version() -> str:
 
 class VersionAgreementTest(unittest.TestCase):
 
+    def test_readme_images_point_at_this_versions_tag(self):
+        """README images load from GitHub by absolute address (PyPI shows
+        the README and cannot resolve a repo path). They are pinned to the
+        release tag, which never moves, so each release's PyPI page keeps
+        its own logo. On a version bump, change the tag in the address."""
+        text = (_REPO / "README.md").read_text(encoding="utf-8")
+        refs = re.findall(
+            r"raw\.githubusercontent\.com/cacherefresh/AI-Paladin/([^/]+)/", text)
+        self.assertTrue(refs, "the README logo address was not found")
+        for ref in refs:
+            self.assertEqual(ref, "v" + _read_version(),
+                             "README image points at %r, not the v%s tag"
+                             % (ref, _read_version()))
+
     def test_version_file_exists_and_is_simple(self):
         self.assertTrue(_version_file().is_file(), "missing repo-root VERSION file")
         ver = _read_version()
