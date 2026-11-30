@@ -48,6 +48,27 @@ release branch bumps it.
   five postures in order. The offline-install heading in the docs is now
   "Offline machines".
 
+**Package log (new)**
+
+- **`packages.jsonl`**, in the log folder beside `events.jsonl`: one line
+  per package that came onto the machine through AI work. Three sources:
+  install commands a Claude Code agent asks to run (the hook reads `pip`,
+  `pipx`, `uv`, `poetry`, `npm`, `pnpm`, `yarn`, `cargo`, `go get`, `gem`,
+  `apt`, `dnf`, `yum`, `zypper`, `apk`, `pacman`, `brew`, `snap` and
+  `flatpak`, including inside `bash -c`); dependency changes in an edit the
+  on-prem model proposes; and AI-Paladin's own confirmed downloads (Ollama,
+  models).
+- **The hook's decisions do not change.** The log is written after the
+  hook has decided, with its verdict (`allowed` or `blocked`), and a failure
+  in the log cannot alter the decision.
+- A command usually does not say which version it installs. After an
+  allowed install the version is read back from disk (no package manager is
+  run) and written as a `resolved` line.
+- Limits: it records what AI-Paladin can see. A person typing `pip install`
+  in a terminal, a package a program fetches for itself, and other machines
+  are not in it. A logged command is a request, not proof of what was
+  installed. No rotation, like the other logs.
+
 **Not changed**
 
 - The invariant: a protected-term match runs on-prem in every posture.

@@ -1372,25 +1372,37 @@ tests, docs or commit messages: placeholders only (RFC 5737 addresses,
       egress guard's allowlist; do not widen the guard. Keep the hook's
       refusal of an agent running `ai-paladin setup` or `ollama pull`.
       Do not touch the named-command tool roadmap item.
-- [ ] 1. `bus/packages.py`: the `packages.jsonl` writer and reader, the
-      record format above, log rotation in line with the other logs.
+- [x] 1. `bus/packages.py`: the `packages.jsonl` writer and reader, the
+      record format above. No rotation, in line with the other logs in the
+      folder (none of them rotate); the reader looks at the last 8 MB.
       `/api/metrics` lists the file.
-- [ ] 2. **(gate)** Package-command parser (`security/package_commands.py`)
+- [x] 2. **(gate)** Package-command parser (`security/package_commands.py`)
       and its call from the hook: recognise install commands for the
       package managers listed above, log each package as `asked` plus the
       hook's verdict. The hook's decisions do not change. Fixtures for
       every manager, including several packages per command, version pins,
       `-r requirements.txt`, and commands inside `bash -c`.
-- [ ] 3. Resolved versions: after an allowed install, read the lockfile or
-      environment the command names (`pip freeze`-style metadata,
-      `package-lock.json`, `Cargo.lock`) and write `resolved` lines. Needs
-      a PostToolUse hook entry, which the installer does not add today.
-      **(gate)**
-- [ ] 4. Manifest diffing in `nodes/edits.py`: dependency changes in a
+- [x] 3. Resolved versions: after an allowed install, read the lockfile or
+      environment the command names (`*.dist-info` folders,
+      `node_modules`, `package-lock.json`, `Cargo.lock`, `go.mod`,
+      `Gemfile.lock`, the dpkg status file) and write `resolved` lines
+      (`security/installed.py`). **(gate)** Built without a PostToolUse
+      entry: an allowed install with no version is noted in
+      `packages-pending.json`, and the version is read back at the hook's
+      next call, or by the router when it scans. That leaves the installer
+      and its uninstall manifest unchanged, and works on an existing
+      install without running `--install` again. Limit: it reports what is
+      on disk when it looks, in the places it looks; dnf, zypper, apk,
+      pacman, brew, snap and flatpak are not read back here.
+- [x] 4. Manifest diffing in `nodes/edits.py`: dependency changes in a
       proposed edit are logged at proposal and at acceptance.
-- [ ] 5. Setup downloads (Ollama, models) written to the package log as
+- [x] 5. Setup downloads (Ollama, models) written to the package log as
       well as the audit log, in every posture that allows them (after S1,
-      sovereign included), and scanned like any other entry (log-only).
+      sovereign included). The log line carries no version (Ollama is
+      fetched as `latest`; a model tag is not a version): the scan reads
+      the installed Ollama's version from the running program (step 7).
+      Models have no records in the vulnerability database and are logged
+      only.
 - [ ] 6. **(gate)** `vulnerability_scan` in `router/policy.yaml` and the
       notification topic `vulns`; the per-machine override in
       `local_models.yaml` or its own settings file.

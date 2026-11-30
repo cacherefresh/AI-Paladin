@@ -179,6 +179,8 @@ def files() -> list:
                        ("events.jsonl", "everything the console shows"),
                        ("notifications.jsonl", "the notification screen"),
                        ("hooks.jsonl", "Claude Code hook decisions"),
+                       ("packages.jsonl", "the package log: installs asked "
+                        "for through AI work, and AI-Paladin's own downloads"),
                        ("ollama.log", "the Ollama AI-Paladin started itself")):
         path = log_file(name)
         try:
