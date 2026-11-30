@@ -14,12 +14,12 @@ router says, and applies an edit to a file only when you accept it.
 |---|---|
 | Side bar (the shield icon) | The AI-Paladin chat. Settings and Metrics are folded away until you open them. |
 | Editor | A diff for each change the on-prem model proposes, with **Accept** and **Reject**. |
-| Status bar | The router's posture (`OFF-GRID`, `SOVEREIGN`, the mode name, `guard unverified`, or not running) and, beside it, the highest known vulnerability scores, project then system. |
+| Status bar | The router's posture (`OFF-GRID`, `SOVEREIGN`, the mode name, `guard unverified`, or not running) and, beside it, the highest known vulnerability score in the project (the system's is in the tooltip). |
 
 ```
  🛡 AI-Paladin: OFF-GRID      ← perimeter armed, loopback only
  🛡 AI-Paladin: SOVEREIGN     ← BIG-AI blocked, web by allowlist
- 🛡 AI-Paladin: slow  CVE 9.8 critical · system 7.5 high
+ 🛡 AI-Paladin: slow  CVE 9.8 critical
  ⚠ AI-Paladin: guard unverified
  ⊘ AI-Paladin                 ← router not running
 ```

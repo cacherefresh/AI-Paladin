@@ -278,6 +278,14 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("""replace(/[&<>"']/g""", self.html)
         self.assertIn("'\"':'&quot;'", self.html)
 
+    def test_the_top_bar_has_the_project_summary_only(self):
+        # Rob, 2026-11-30: the system summary shows when the panel is open
+        self.assertIn('$("#cveChip").innerHTML = chipPart(v.chip);', self.html)
+        self.assertIn('id="vSum"', self.html)
+        panel = self.html.split('<section class="vulns"', 1)[1].split("</section>", 1)[0]
+        self.assertIn('id="vSum"', panel)
+        self.assertIn("chipPart(v.system.chip)", self.html)
+
     def test_the_side_bar_shows_the_chip_only(self):
         self.assertIn('if(EMBED){ $("#vulBtn").style.display = "none"; }',
                       self.html)

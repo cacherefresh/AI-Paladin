@@ -593,8 +593,9 @@ calculated from the vector in the record, and its band (low, medium, high,
 critical). A record that only states a rating gets the band and no number,
 labelled with whose rating it is. A record with neither is "unscored".
 Nothing is guessed. The top bar shows the highest score among open
-findings, project and system side by side: `CVE 9.1 critical · system 7.8
-high`. Every colour comes with its word.
+project findings (`CVE 9.1 critical`); the system summary is beside it
+when the Vulnerabilities panel is open (`system 7.8 high`). Every colour
+comes with its word.
 
 **Accepting a finding.** A finding stops counting when a rescan no longer
 matches (you upgraded or removed the package), or when a person marks it
@@ -676,7 +677,7 @@ open a cloud assistant.
   Code shows the diff, and the file changes only when you press **Accept**.
   The router never writes to your project.
 - **Posture** in the status bar, and beside it the highest known
-  vulnerability scores (project and system). The extension has no command
+  vulnerability score in the project (the system's is in the tooltip). The extension has no command
   that changes the posture or the scan.
 
 The on-prem model answers and proposes edits; it does not run commands or

@@ -273,7 +273,7 @@ const tests = {
                 chip_label: "CVE 9.8 critical \u00b7 system 7.5 high",
                 settings: { enabled: true }, query_allowed: true };
     const s = ext.vulnSummary(v);
-    assert.strictEqual(s.text, "CVE 9.8 critical \u00b7 system 7.5 high");
+    assert.strictEqual(s.text, "CVE 9.8 critical");        // project only
     assert.ok(/critical/.test(s.lines[0]) && /system 7\.5 high/.test(s.lines[0]));
     assert.ok(s.lines.some((l) => /does not block an install/.test(l)));
     const sealed = ext.vulnSummary(Object.assign({}, v, {

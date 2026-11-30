@@ -115,7 +115,8 @@ async function readVulns() {
 function vulnSummary(v) {
   if (!v || !v.chip || !v.chip_label) return { text: "", lines: [] };
   const lines = ["Known vulnerabilities: **" + v.chip_label + "**"
-    + " (the highest score among open findings; project, then system)."];
+    + " (the highest score among open findings; project, then system)."
+    + " The status bar shows the project part."];
   if (v.settings && v.settings.enabled === false) {
     lines.push("The vulnerability scan is switched off.");
   } else if (v.query_allowed === false) {
@@ -123,7 +124,9 @@ function vulnSummary(v) {
       + " (" + v.query_why + "); these are the last stored results.");
   }
   lines.push("_The scan logs and reports. v0.5.0 does not block an install._");
-  return { text: v.chip_label, lines: lines };
+  // Beside the posture: the project summary only. The system summary is
+  // in this tooltip and in the console's Vulnerabilities panel.
+  return { text: v.chip.label || v.chip_label, lines: lines };
 }
 
 function schedule(ms) {
