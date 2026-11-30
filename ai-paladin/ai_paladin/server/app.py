@@ -45,6 +45,14 @@ Endpoints
     POST /api/vulns/settings    the scan switch and the per-scope switches
     POST /api/vulns/accept      mark a finding accepted / not applicable,
                                 with a reason; or undo that
+    GET  /api/vulns/record      one finding: the database record, word for
+                                word. No model is asked.
+    POST /api/vulns/explain     ask the ON-PREM model to explain a finding
+    POST /api/vulns/harden      a hardening suggestion: for a project
+                                package, from the on-prem model (with a
+                                reviewed edit when a fix is named); for a
+                                system package, the administrator's command
+                                as text. Nothing is installed or run.
     POST /api/vulns/check       the hook's log-only question about a
                                 version. Its own single-purpose token.
                                 Never blocks anything.
@@ -74,6 +82,7 @@ from ai_paladin.router import origin
 from ai_paladin.router import postures
 from ai_paladin.nodes.subagents import Org
 from ai_paladin.security import egress_guard
+from ai_paladin.server import advice
 from ai_paladin.server import api_guard
 from ai_paladin.server import downloads
 from ai_paladin.server import hwprobe
@@ -263,6 +272,69 @@ def packages_state(limit: int = 200) -> dict:
             "records": list(reversed(packages.read(limit))),
             "inventory": packages.inventory(),
             "awaiting_version": len(packages.pending())}
+
+
+def advise(prompt: str, staged=None, corpus_id: str = "",
+           edits_root: str = None, run=None) -> str:
+    """
+    Run a vulnerability-advice prompt on the ON-PREM model and return its
+    task id; the answer arrives on the event stream like any task. It never
+    goes to BIG-AI, whatever the posture: this calls the on-prem worker
+    directly, on a thread sealed to loopback, with internet access off.
+    Raises ValueError when the on-prem bot has no model it may run.
+    """
+    import uuid
+    model = selected_model()
+    ok, why = (bots.check("engineer", model) if model.get("id")
+               else (False, model.get("stopped", "no model")))
+    if not ok:
+        raise ValueError("the on-prem bot has no model it may run: %s" % why)
+    task_id = "advice-" + uuid.uuid4().hex[:10]
+
+    def work():
+        try:
+            with egress_guard.sealed_thread("Vulnerability advice runs with "
+                                            "no external network."):
+                (run or ollama_worker.run)(
+                    prompt, CFG, task_id, staged_files=list(staged or []),
+                    corpus_id=corpus_id or CFG.policy.get("defaults", {}).get(
+                        "corpus", "alpha-ip"),
+                    model=model, internet="off", toggles=None,
+                    options=bots.options("engineer", model),
+                    edits_root=edits_root)
+        except Exception as exc:
+            bus.emit("phase", task_id=task_id, phase="error", detail=str(exc))
+            bus.emit("done", task_id=task_id, source="onprem", elapsed_s=0,
+                     error=str(exc))
+    threading.Thread(target=work, daemon=True).start()
+    return task_id
+
+
+def harden(key: str, actor: str, run=None) -> dict:
+    """Suggest hardening for one finding. Advice only; nothing is run."""
+    finding, _ = advice.find(key)
+    if finding is None:
+        raise ValueError("no such finding")
+    if finding["group"] == "system":
+        return dict(advice.system_command(key), kind="system",
+                    finding=finding)
+    plan = advice.harden_prompt(key)
+    root = vulns.PROJECT_ROOT() if plan["manifest"] else None
+    from ai_paladin.router.classifier import WORKSPACE_ID
+    task_id = advise(plan["prompt"],
+                     staged=[plan["manifest"]] if plan["manifest"] else [],
+                     corpus_id=WORKSPACE_ID if plan["manifest"] else "",
+                     edits_root=root if plan["edits"] else None, run=run)
+    bus.notify("vulns", "Hardening suggestion asked for",
+               "%s in %s %s. The on-prem model advises%s; nothing is "
+               "installed or changed. Asked by %s."
+               % (finding["cve"], finding["name"], finding["version"],
+                  ", and proposes an edit to %s for review" % plan["manifest"]
+                  if plan["edits"] else "", actor),
+               severity="info", actor=actor, task_id=task_id)
+    return {"kind": "project", "task_id": task_id, "edits": plan["edits"],
+            "manifest": plan["manifest"], "label": advice.MODEL_LABEL,
+            "finding": finding}
 
 
 def vulns_watch(tick_s: float = 60.0):
@@ -912,6 +984,13 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/vulns":
             return self._send(200, vulns.state())
 
+        if p == "/api/vulns/record":
+            try:
+                return self._send(200, advice.record_view(
+                    self._query().get("key", "")))
+            except ValueError as exc:
+                return self._send(404, {"error": str(exc)})
+
         if p == "/api/packages":
             try:
                 limit = int(self._query().get("limit", 200))
@@ -983,6 +1062,16 @@ class Handler(BaseHTTPRequestHandler):
             except PermissionError as exc:
                 return self._send(409, {"error": str(exc),
                                         "vulns": vulns.state()})
+            except ValueError as exc:
+                return self._send(400, {"error": str(exc)})
+        if p in ("/api/vulns/explain", "/api/vulns/harden"):
+            key = str(data.get("key") or "")
+            try:
+                if p.endswith("/harden"):
+                    return self._send(200, harden(key, self._actor()))
+                return self._send(200, {
+                    "task_id": advise(advice.explain_prompt(key)),
+                    "label": advice.MODEL_LABEL})
             except ValueError as exc:
                 return self._send(400, {"error": str(exc)})
         if p == "/api/vulns/accept":

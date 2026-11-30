@@ -880,6 +880,9 @@ def system_state(store: dict = None, st: dict = None, every: list = None) -> dic
     if every is None:
         every = findings(store, st) if st["enabled"] else []
     found = [f for f in every if f["group"] == "system"] if on else []
+    # what counts first, each part worst first
+    found = [f for f in found if f["counted"]] + \
+        [f for f in found if not f["counted"]]
     counted = [f for f in found if f["counted"]]
     supported = sysrec.get("supported")
     if on and sysrec.get("scanned_at") and not supported:

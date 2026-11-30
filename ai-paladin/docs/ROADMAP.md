@@ -1446,14 +1446,14 @@ tests, docs or commit messages: placeholders only (RFC 5737 addresses,
 - [x] 9. API: `GET /api/vulns`, `POST /api/vulns/scan`,
       `GET /api/packages`; also `POST /api/vulns/settings`,
       `/api/vulns/accept` and `/api/vulns/check`.
-- [ ] 10. Dashboard: the top-bar chip; the Vulnerabilities fold-away panel
+- [x] 10. Dashboard: the top-bar chip; the Vulnerabilities fold-away panel
       with links; the scan toggle and the per-scope switches in Settings; state remembered like the
       other two menus. VS Code side bar: the chip only.
-- [ ] 11. **Explore solutions** dialog: the record, then the optional
+- [x] 11. **Explore solutions** dialog: the record, then the optional
       on-prem explanation.
-- [ ] 12. **Suggest hardening**: the on-prem prompt, the reviewed edit for
+- [x] 12. **Suggest hardening**: the on-prem prompt, the reviewed edit for
       a fixed version, text for anything else.
-- [ ] 13. Status-bar item in the extension shows the highest score beside
+- [x] 13. Status-bar item in the extension shows the highest score beside
       the posture.
 - [x] 13a. **(gate)** `system_packages` settings in `policy.yaml` for
       v0.5.0: `log`, `scan`, `fixable_only`, `lock`, and their per-machine
@@ -1473,9 +1473,9 @@ tests, docs or commit messages: placeholders only (RFC 5737 addresses,
 - [x] 13c. System scan: batched OSV queries by release, the once-a-day
       limit, `fixable_only`, the distribution-rating mapping, the
       "not scanned on this distribution" state, the running-kernel note.
-- [ ] 13e. Dashboard: the System group in the panel, its scan switch, and
+- [x] 13e. Dashboard: the System group in the panel, its scan switch, and
       the two-part top-bar chip.
-- [ ] 13f. Suggest hardening for system packages: the administrator's
+- [x] 13f. Suggest hardening for system packages: the administrator's
       command as text with Copy; reboot and subscription notes.
 - [ ] 14. Docs: README (including the required note on what the scan
       sends, that it sends nothing in the off-grid posture, and nothing in

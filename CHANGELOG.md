@@ -126,6 +126,33 @@ records it and tells you.**
   labelled "distro rating".
 - The top bar shows both: `CVE 9.1 critical · system 7.8 high`.
 
+**Dashboard: the Vulnerabilities panel (new)**
+
+- **A chip in the top bar** beside the posture: the highest score among
+  open findings, project and system side by side, each a colour with its
+  word (`CVE 9.8 critical · system 7.5 high`). It says "not refreshed" when
+  the posture allows no query, and "not scanned" when the scan is off.
+- **Vulnerabilities**, a third fold-away menu beside Settings and Metrics:
+  two groups (Project and AI-installed, System), worst first, each finding
+  with its package, version, fixed version if the record names one, where
+  it was seen, and links to the record (OSV, NVD, GitHub). Scan now, the
+  last scan time, what is sent, the recent package log and the file paths.
+- **Settings** has the scan switch, a switch per scope, and the system
+  package switches.
+- **Explore solutions** shows the database record word for word, and only
+  then, if asked, a plain-language explanation from the on-prem model,
+  labelled as the model's reading.
+- **Suggest hardening** asks the on-prem model. Where the record names a
+  fixed version and the package is pinned in a project manifest, the
+  suggestion includes the change as a reviewed edit (a diff to accept or
+  reject); otherwise it is text. For a system package it is the
+  administrator's upgrade command as text with a Copy button, with a note
+  when a restart or an Ubuntu Pro subscription is involved. Nothing is
+  installed, upgraded or run, and the dependency list is never sent to
+  BIG-AI.
+- The VS Code status bar shows the same two scores beside the posture; the
+  side bar shows the chip only.
+
 **Not changed**
 
 - The invariant: a protected-term match runs on-prem in every posture.
