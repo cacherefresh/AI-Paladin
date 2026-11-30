@@ -85,13 +85,26 @@ class DownloadTests(unittest.TestCase):
         with self.assertRaises(ValueError):       # not twice at once
             downloads.request({"model": "granite4:350m"}, "test", start=False)
 
-    def test_refused_while_sovereign_even_with_a_confirmation(self):
-        with mock.patch.object(egress_guard, "is_armed", lambda: True):
+    def test_refused_while_off_grid_even_with_a_confirmation(self):
+        with mock.patch.object(egress_guard, "is_sealed", lambda: True):
             with self.assertRaises(PermissionError) as ctx:
                 downloads.request({"model": "granite4:350m"}, "test",
                                   start=False)
-        self.assertIn("sovereign", str(ctx.exception))
+        self.assertIn("off-grid", str(ctx.exception))
         self.assertEqual(downloads.state(), [])
+
+    def test_sovereign_armed_still_downloads_after_a_confirmation(self):
+        # Sovereign: the guard is armed with the allowlist scope, so it is
+        # armed but not sealed. Decision (Rob, 2026-11-30): setup and model
+        # downloads are not blocked by sovereign. The confirmation still is
+        # required.
+        with mock.patch.object(egress_guard, "is_armed", lambda: True), \
+                mock.patch.object(egress_guard, "is_sealed", lambda: False):
+            with self.assertRaises(api_guard.ConfirmationRequired):
+                downloads.request({"model": "granite4:350m"}, "test",
+                                  start=False)
+            pull = self.confirmed("granite4:350m")
+        self.assertEqual(pull["model"], "granite4:350m")
 
     def test_rules_refuse_before_any_confirmation_is_offered(self):
         cases = {"qwen3:0.6b": "CN",                              # origin

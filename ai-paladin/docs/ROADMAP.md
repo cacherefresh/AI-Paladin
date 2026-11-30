@@ -930,8 +930,11 @@ v0.6.0 do not foreclose it.
 
 ## 10. Package log and vulnerability panel
 
-**Planned, not built (requested by Rob, 2026-11-29). Two releases:
-v0.5.0 logs and scans; v0.6.0 adds blocking.** Nothing below exists yet.
+**v0.5.0 is built (2026-11-30): it logs and scans, and blocks nothing.
+v0.6.0, which adds blocking, is planned, not built.** Requested by Rob,
+2026-11-29. In this section, everything marked v0.6.0, and the install
+guard, does not exist yet. What was built differently from the plan is
+noted on its todo line below.
 
 **Part of v0.5.0 (decision, Rob, 2026-11-30).** The plan from
 `feature/package-log-and-cve-panel` is merged into
@@ -1336,8 +1339,11 @@ are text. Nothing is run. Labelled as advice.
 
 ### Todo list - v0.5.0: log, scan, show
 
-Built on `feature/v0.5.0-off-grid-posture` (PR #26, base `development`,
-label `v0.5.0 release target`). Each step is one commit with its tests.
+Built on `feature/v0.5.0` (base `development`, label `v0.5.0 release
+target`), as feature branches merged into it: `-sovereign-allows-setup`
+(S1), `-package-log` (1 to 5), `-cve-scan` (6 to 9), `-system-packages`
+(13a to 13c), `-vulnerabilities-panel` (10 to 13, 13e, 13f) and
+`-docs-version` (14, 15).
 Steps marked **(gate)** change a gate file or the hook and need Rob's
 review. Nothing in this list blocks an install.
 
@@ -1353,7 +1359,7 @@ tests, docs or commit messages: placeholders only (RFC 5737 addresses,
       still **deferred to a later release**, and **not yet confirmed by
       Rob** (2026-11-30). Not built in v0.5.0; do not treat the working
       answer as his decision.
-- [ ] S1. **Sovereign stops refusing setup and model downloads (decision,
+- [x] S1. **Sovereign stops refusing setup and model downloads (decision,
       Rob, 2026-11-30, "The setup should not block things.").** Today the
       code on this branch refuses them under sovereign as under off-grid:
       `server/downloads.py` (`request`, the `egress_guard.is_armed()`
@@ -1372,87 +1378,285 @@ tests, docs or commit messages: placeholders only (RFC 5737 addresses,
       egress guard's allowlist; do not widen the guard. Keep the hook's
       refusal of an agent running `ai-paladin setup` or `ollama pull`.
       Do not touch the named-command tool roadmap item.
-- [ ] 1. `bus/packages.py`: the `packages.jsonl` writer and reader, the
-      record format above, log rotation in line with the other logs.
+- [x] 1. `bus/packages.py`: the `packages.jsonl` writer and reader, the
+      record format above. No rotation, in line with the other logs in the
+      folder (none of them rotate); the reader looks at the last 8 MB.
       `/api/metrics` lists the file.
-- [ ] 2. **(gate)** Package-command parser (`security/package_commands.py`)
+- [x] 2. **(gate)** Package-command parser (`security/package_commands.py`)
       and its call from the hook: recognise install commands for the
       package managers listed above, log each package as `asked` plus the
       hook's verdict. The hook's decisions do not change. Fixtures for
       every manager, including several packages per command, version pins,
       `-r requirements.txt`, and commands inside `bash -c`.
-- [ ] 3. Resolved versions: after an allowed install, read the lockfile or
-      environment the command names (`pip freeze`-style metadata,
-      `package-lock.json`, `Cargo.lock`) and write `resolved` lines. Needs
-      a PostToolUse hook entry, which the installer does not add today.
-      **(gate)**
-- [ ] 4. Manifest diffing in `nodes/edits.py`: dependency changes in a
+- [x] 3. Resolved versions: after an allowed install, read the lockfile or
+      environment the command names (`*.dist-info` folders,
+      `node_modules`, `package-lock.json`, `Cargo.lock`, `go.mod`,
+      `Gemfile.lock`, the dpkg status file) and write `resolved` lines
+      (`security/installed.py`). **(gate)** Built without a PostToolUse
+      entry: an allowed install with no version is noted in
+      `packages-pending.json`, and the version is read back at the hook's
+      next call, or by the router when it scans. That leaves the installer
+      and its uninstall manifest unchanged, and works on an existing
+      install without running `--install` again. Limit: it reports what is
+      on disk when it looks, in the places it looks; dnf, zypper, apk,
+      pacman, brew, snap and flatpak are not read back here.
+- [x] 4. Manifest diffing in `nodes/edits.py`: dependency changes in a
       proposed edit are logged at proposal and at acceptance.
-- [ ] 5. Setup downloads (Ollama, models) written to the package log as
+- [x] 5. Setup downloads (Ollama, models) written to the package log as
       well as the audit log, in every posture that allows them (after S1,
-      sovereign included), and scanned like any other entry (log-only).
-- [ ] 6. **(gate)** `vulnerability_scan` in `router/policy.yaml` and the
-      notification topic `vulns`; the per-machine override in
-      `local_models.yaml` or its own settings file.
-- [ ] 7. `server/vulns.py`: inventory (log, project manifests, own
+      sovereign included). The log line carries no version (Ollama is
+      fetched as `latest`; a model tag is not a version): the scan reads
+      the installed Ollama's version from the running program (step 7).
+      Models have no records in the vulnerability database and are logged
+      only.
+- [x] 6. **(gate)** `vulnerability_scan` in `router/policy.yaml` and the
+      notification topic `vulns`; the per-machine override in its own
+      settings file, `vulnerability_scan.yaml` in the settings folder
+      (`local_models.yaml` is rewritten by the model settings, which would
+      drop it).
+- [x] 7. `server/vulns.py` (with `server/osv.py`, the client, and
+      `server/cvss.py`, the score): inventory (log, project manifests, own
       environment), the OSV batch query, `vulns.json`, the hourly limit,
       the posture rule in one function, `osv_query_allowed()` (see "What
       the scan sends, by posture"), protected-keyword names withheld, CVSS
-      score and band, "unscored". Tests stand in for the network.
-- [ ] 7a. Scope switches (`scopes.package_log`, `scopes.project`,
+      score and band, "unscored". Tests stand in for the network. The score
+      is calculated from a CVSS v3.0 / v3.1 vector; a record with only a
+      stated rating gets its band and no number; a record with only a
+      CVSS v4 or v2 vector is "unscored" (their scores are not calculated
+      here). What is sent is counted as egress in the metrics.
+- [x] 7a. Scope switches (`scopes.package_log`, `scopes.project`,
       `scopes.own_environment`): an off scope is not read and not sent;
       the panel and start-up report list which are off. Posture tests:
       with off-grid armed, and with sovereign armed and `api.osv.dev` not
       on `allow_domains`, no query is built for any scope and the stored
       results are served marked stale; with sovereign and `api.osv.dev`
       listed, and in slow, fast and superfast, the (mocked) query is made.
-- [ ] 8. Accepting a finding: `POST /api/vulns/accept` with a reason,
+- [x] 8. Accepting a finding: `POST /api/vulns/accept` with a reason,
       audited, reported at start-up; undo.
-- [ ] 8a. **(gate)** Log-only check in the hook: for each package in an
+- [x] 8a. **(gate)** Log-only check in the hook: for each package in an
       install command, ask the router what is known about that version and
       write the highest score to `packages.jsonl`, with `would_block_at`
       (the lowest `max_allowed` level at which the v0.6.0 guard would have
       refused it). A warning notification at high or critical. **The
       hook's allow / refuse decision does not change in v0.5.0.** A test
       that a known-critical pinned install is allowed and logged.
-- [ ] 8c. High or critical versions found after the fact (unpinned
+      `would_block_at` is written as the list of `max_allowed` levels at
+      which the guard would refuse it (a critical one:
+      `[none, low, medium, high]`), so each candidate default can be
+      counted directly. The hook has no API token, so the router writes a
+      single-purpose token for `POST /api/vulns/check` to
+      `hook-endpoint.json` in the log folder (readable by this user only).
+- [x] 8c. High or critical versions found after the fact (unpinned
       installs, packages pulled in by others, once the resolved version is
       read back): a critical notification and a marked row in the panel.
-- [ ] 9. API: `GET /api/vulns`, `POST /api/vulns/scan`,
-      `GET /api/packages`.
-- [ ] 10. Dashboard: the top-bar chip; the Vulnerabilities fold-away panel
+- [x] 9. API: `GET /api/vulns`, `POST /api/vulns/scan`,
+      `GET /api/packages`; also `POST /api/vulns/settings`,
+      `/api/vulns/accept` and `/api/vulns/check`.
+- [x] 10. Dashboard: the top-bar chip; the Vulnerabilities fold-away panel
       with links; the scan toggle and the per-scope switches in Settings; state remembered like the
       other two menus. VS Code side bar: the chip only.
-- [ ] 11. **Explore solutions** dialog: the record, then the optional
+- [x] 11. **Explore solutions** dialog: the record, then the optional
       on-prem explanation.
-- [ ] 12. **Suggest hardening**: the on-prem prompt, the reviewed edit for
+- [x] 12. **Suggest hardening**: the on-prem prompt, the reviewed edit for
       a fixed version, text for anything else.
-- [ ] 13. Status-bar item in the extension shows the highest score beside
+- [x] 13. Status-bar item in the extension shows the highest score beside
       the posture.
-- [ ] 13a. **(gate)** `system_packages` settings in `policy.yaml` for
+- [x] 13a. **(gate)** `system_packages` settings in `policy.yaml` for
       v0.5.0: `log`, `scan`, `fixable_only`, `lock`, and their per-machine
       overrides. (The guard settings come in v0.6.0.)
-- [ ] 13b. `server/syspkgs.py`: the distribution and release from
+- [x] 13b. `server/syspkgs.py`: the distribution and release from
       `/etc/os-release`; the installed-package reader for each family
       (injectable, like `hwprobe.System`, so tests need no real package
-      manager); source-package names for Debian and Ubuntu.
-- [ ] 13c. System scan: batched OSV queries by release, the once-a-day
+      manager); source-package names for Debian and Ubuntu. Built for the
+      distributions whose release names were checked against the OSV
+      schema on 2026-11-30: Debian, Ubuntu, Alpine, Rocky Linux and
+      AlmaLinux (all filed under source-package names). dpkg and apk are
+      read from their database files, rpm through `rpm -qa`. **Not yet
+      scanned, and reported as such, never as clean:** Red Hat, SUSE and
+      openSUSE (the database has records, under release names this
+      version does not derive), Fedora and Arch (no records). openSUSE,
+      zypper and pacman readers are a later release.
+- [x] 13c. System scan: batched OSV queries by release, the once-a-day
       limit, `fixable_only`, the distribution-rating mapping, the
       "not scanned on this distribution" state, the running-kernel note.
-- [ ] 13e. Dashboard: the System group in the panel, its scan switch, and
+- [x] 13e. Dashboard: the System group in the panel, its scan switch, and
       the two-part top-bar chip.
-- [ ] 13f. Suggest hardening for system packages: the administrator's
+- [x] 13f. Suggest hardening for system packages: the administrator's
       command as text with Copy; reboot and subscription notes.
-- [ ] 14. Docs: README (including the required note on what the scan
+- [x] 14. Docs: README (including the required note on what the scan
       sends, that it sends nothing in the off-grid posture, and nothing in
       sovereign unless `api.osv.dev` is allowed), AGENTS.md (what the log covers and does not; scan
       is egress; advice is advice), manual slides, CHANGELOG, HANDOFF.
       The docs say that v0.5.0 logs vulnerable installs and does not
       block them.
-- [ ] 15. Live check on a project with a known-vulnerable pinned
+- [x] 15. Live check on a project with a known-vulnerable pinned
       dependency: the chip shows it, the install is logged with its score
       and not blocked, the upgrade edit clears it, the chip drops to the
-      next one. Version 0.5.0.
+      next one. Version 0.5.0. Done 2026-11-30 as a script against the
+      live database, with two public package names in a throwaway project
+      and the own-environment and system scopes off: `CVE 9.8 critical`,
+      then `CVE 7.5 high` after the worst package was moved to its fixed
+      version; a pinned version the shipped allowlist permits came back
+      "known, medium" with `would_block_at: [none, low]`. It also showed
+      that the database holds two records for many flaws, which are now
+      merged into one finding. Not done live: the same in a browser, the
+      on-prem model's advice, the reviewed edit in VS Code, and a real
+      system scan. Those are in `HANDOFF.md`, item (j).
+
+### Scan depth: mod-scan and full-sys-scan (v0.5.0, planned, not built)
+
+**Planned 2026-11-30, after the first real scan. To be built on
+`feature/v0.5.0` before v0.5.0 is released.** Nothing in this subsection
+exists yet. It came from what that scan showed: a full system scan sends
+the names of a few thousand packages, matches about twelve thousand
+records and takes minutes, which is too much to do by default.
+
+**Decided (Rob, 2026-11-30)**
+
+1. **A preference with two values, `mod-scan` (the default) and
+   `full-sys-scan`.** "mod" is for *modified*: what a developer changed or
+   brought in by using AI to code and ask questions, whether through BIG-AI
+   or the on-device or on-prem AI.
+2. **mod-scan looks up** the project folder's manifests and lockfiles,
+   everything in the package log, and AI-Paladin's own pip-installed
+   packages. **No installed system packages.** This replaces the
+   2026-11-29 decision that the system scan is on by default.
+3. **full-sys-scan also looks up every installed system package**, by
+   itself **once a week** (it was once a day), reading every matched record
+   in the background.
+4. **Four scan buttons** in the Vulnerabilities panel, each running one
+   scan now:
+
+   | Button | Looks up | Sends |
+   |---|---|---|
+   | Scan mod | Project, package log, AI-Paladin's own packages | Those names and versions |
+   | Scan AI-installed system packages | Only the system packages an AI agent asked to install (the apt, dnf and similar lines in the package log) | Those names and versions, with the release |
+   | Scan fixable system | Every installed system package; shows findings with a published fix | The whole system package list |
+   | Scan full system | Every installed system package; shows everything | The whole system package list |
+
+5. **In mod-scan the three system buttons ask first.** The confirmation
+   says how many package names and versions will be sent to OSV.dev and
+   that it can take several minutes. It runs once and does not change the
+   preference. The results stay on screen with their date.
+6. **A "Suggest fixable" button** that prepares every fix at once: for
+   project packages, one reviewed edit per dependency file, moving each
+   package to its fixed version, to accept or reject as a diff; for system
+   packages, one upgrade command for an administrator, with Copy.
+   **It prepares; it applies nothing.** AI-Paladin installs and upgrades
+   nothing and runs no sudo, as now.
+7. **How that button looks:** glowing green with a heartbeat animation;
+   while it is preparing the fixes, a purple circle around it.
+8. **For v0.7.0:** when the router can write project files (section 11),
+   Suggest fixable applies the project fixes itself, **after** preparing
+   them and **after a confirmation dialog** that lists what will change.
+   System packages still get a command to copy.
+9. **This goes in v0.5.0.**
+
+**Words (Rob, 2026-11-30).** *On-device* is the AI on this machine.
+*On-prem* may be another AI server at the same site, a topology slated for
+a later release (see "v0.6.0: on-device and on-prem" above). Neither is
+BIG-AI. New text for this feature says "on-device" where it means this
+machine.
+
+**Design (a proposal, for Rob's review)**
+
+- **The setting.** `vulnerability_scan.depth: mod-scan | full-sys-scan` in
+  `router/policy.yaml` (a gate file), default `mod-scan`, with the
+  per-machine choice in `vulnerability_scan.yaml` and `lock` as for the
+  other scan settings. Changing it to `full-sys-scan` sends more, so it
+  takes a confirmation that says what will be sent, and is audited.
+  Changing back needs none.
+- **What depth changes, and what it does not.** Depth decides what runs by
+  itself. The posture rule is unchanged and comes first for every button
+  and every automatic scan: nothing under off-grid, nothing under
+  sovereign unless `api.osv.dev` is allowed. Names matching a protected
+  keyword are never sent.
+- **The existing system switches.** `system_packages.scan` stays as
+  "system scanning is permitted at all" (an organisation can lock it
+  off, and then the three system buttons are refused); `fixable_only`
+  stays as the counting rule; `log` is unchanged. See question 1.
+- **Scan AI-installed system packages.** The package log gives the names
+  an agent asked for; the installed version and its source package are
+  read from the package manager's database, as the system scan reads
+  them. Only those are asked about. A name that is not installed is
+  listed as "asked for, not installed".
+- **Scan fixable system** costs the same as the full scan. Whether a fix
+  exists is only in the record, so every matched record still has to be
+  read, and the whole package list is still sent. What differs is what is
+  shown. That is said on the button's confirmation. See question 2.
+- **In mod-scan the System group** shows the last one-off result, if
+  there is one, marked with its date and "not kept up to date", or "not
+  scanned (mod-scan)". The chip's system half says the same. Never
+  "none known" for something that was not looked up.
+- **Suggest fixable, project packages.** No model is needed for the
+  version change itself: where a package is pinned in a dependency file
+  and the record names a fixed version, the edit is the pin moved to the
+  lowest version that clears every known finding for that package. It
+  goes through `nodes/edits.py` like any proposal, so it is a diff a
+  person accepts in the editor; in a browser without the editor it is
+  shown with Copy, as today. A package that is not pinned in a file a
+  person edits (only in a lockfile, or unpinned) gets text, not an edit.
+  Each edit says that a newer version may change behaviour and should be
+  tested.
+- **Suggest fixable, system packages.** One command for the distribution's
+  package manager covering every package with a published fix, built by
+  `server/advice.py` with the same name checks as the single-package
+  command, plus the restart and subscription notes.
+- **The button.** It shows the count in words ("Suggest fixable (12)") and
+  is disabled, without the glow, when nothing is fixable. Green and the
+  heartbeat mean there is something to do; the purple ring and the word
+  "Preparing" mean it is working; both colours are already in the
+  dashboard's legend (green: active; purple: planning). The animation
+  stops for anyone whose system asks for reduced motion, and the state is
+  always also in words.
+
+**Todo list** (continues the v0.5.0 list; each step one commit with tests)
+
+- [ ] 16. **Before any code: ask Rob the questions below.**
+- [ ] 17. **(gate)** `vulnerability_scan.depth` in `policy.yaml`, default
+      `mod-scan`; the per-machine choice; the confirmation for
+      `full-sys-scan`; the start-up line. The system scan by itself only in
+      `full-sys-scan`, once a week.
+- [ ] 18. `vulns.scan()` takes what to scan: `mod`, `system-ai`,
+      `system-fixable`, `system-full`. One-off system scans in mod-scan,
+      behind a server-issued confirmation that states the count. The
+      posture rule first, for each.
+- [ ] 19. The AI-installed system scan: names from the package log,
+      versions and source packages from the package manager's database,
+      "asked for, not installed".
+- [ ] 20. The System group and the chip in mod-scan: the dated one-off
+      result or "not scanned (mod-scan)".
+- [ ] 21. `advice.py`: every fixable project package as reviewed edits
+      per dependency file (the lowest version that clears every known
+      finding), and one administrator's command for every fixable system
+      package. Nothing is run.
+- [ ] 22. Dashboard: the depth toggle in Settings, the four scan buttons
+      with their confirmations, Suggest fixable with the green heartbeat
+      and the purple ring while preparing, reduced motion respected, every
+      state in words.
+- [ ] 23. Docs: README (the note on what is sent now starts from
+      mod-scan), `AGENTS.md`, the manual slides 23 and 24 and their PDF,
+      CHANGELOG, HANDOFF.
+- [ ] 24. Live check on Rob's machine: mod-scan sends no system package;
+      each system button asks, then runs once; full-sys-scan reads to the
+      end; Suggest fixable prepares edits and a command and changes
+      nothing.
+
+**Open questions (to ask Rob before step 17)**
+
+1. **`system_packages.scan` beside `depth`**: keep it as "permitted at
+   all" (the proposal), or drop it and let `depth` and the buttons be the
+   whole control?
+2. **Scan fixable system** sends and reads exactly what the full scan
+   does, and only shows less. Keep it as its own button, as decided, or
+   make it a view of the full scan?
+3. **Suggest fixable without VS Code**: in a browser the project edits can
+   only be copied until v0.7.0. Acceptable for v0.5.0?
+4. **Which fixed version**: the lowest that clears every known finding
+   (the proposal), or the newest the record names?
+5. **Should mod-scan include AI-Paladin's own packages when they were not
+   brought in by AI work?** They are in it as decided; on a pip install
+   that is about twenty packages.
 
 ### Todo list - v0.6.0: the install guard
 

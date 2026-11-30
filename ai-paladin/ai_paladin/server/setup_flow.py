@@ -16,9 +16,12 @@ WHAT IS ENFORCED HERE, in code, for the Ollama install:
   - it needs the API token (api_guard, like every POST) and a single-use
     confirmation the server issued for this one install, after the page
     showed the URL, the size and the folder;
-  - it is refused while the off-grid or sovereign posture is armed or pinned in
-    policy.yaml. When armed, the egress guard would also stop the router's
-    own download, since this download is made by the router process;
+  - it is refused while the off-grid posture is armed or pinned in
+    policy.yaml. Sovereign does not refuse it (decision, Rob, 2026-11-30).
+    LIMIT under an armed sovereign: this download is made by the router
+    process, so the egress guard still applies its allowlist to it. If the
+    archive's host is not on internet_access.allow_domains the download
+    fails with the guard's refusal, and the guard is not widened for it;
   - it installs for this user only, under ~/.local/share/ai-paladin/ollama,
     and never runs sudo. A system-wide install is printed, not run;
   - the archive's SHA-256 must match the publisher's sha256sum.txt.
@@ -38,6 +41,7 @@ import json
 import os
 import threading
 import time
+import urllib.parse
 
 from ai_paladin import setup_cmd
 from ai_paladin.bus import notifications as bus
@@ -69,14 +73,32 @@ class _WindowConsole(setup_cmd.Console):
 
 def sealed() -> str:
     """Why nothing may be fetched, or ''."""
-    if egress_guard.is_armed():
-        return ("the %s posture is armed"
-                % ("off-grid" if egress_guard.is_sealed() else "sovereign"))
+    if egress_guard.is_sealed():
+        return "the off-grid posture is armed"
     pinned = setup_cmd.sealed_by_policy(bots.policy())
     if pinned:
         return ("this node is pinned to the '%s' posture (defaults.lock_mode "
                 "in policy.yaml)" % pinned)
     return ""
+
+
+def guard_note() -> str:
+    """Under an armed sovereign, whether the router's own Ollama download
+    would be stopped by the egress guard's allowlist. '' when it would not.
+    The guard is not widened for setup; this only says what it will do."""
+    scope = egress_guard.allowlist()
+    if scope is None:
+        return ""
+    allow, narrow = scope
+    host = urllib.parse.urlsplit(setup_cmd.RELEASE_BASE).hostname
+    if egress_guard.host_allowed(host, allow, narrow):
+        return ""
+    return ("The sovereign posture is armed and %s is not on "
+            "internet_access.allow_domains, so the egress guard will refuse "
+            "the Ollama download made by the router. Add that host (and the "
+            "hosts its downloads redirect to) to allow_domains, or install "
+            "Ollama yourself. Model downloads are made by Ollama, outside "
+            "the router's guard, and are not affected." % host)
 
 
 def needs() -> list:
@@ -122,6 +144,7 @@ def state() -> dict:
     return {
         "needs": needs(),
         "sealed": sealed(),
+        "guard_note": guard_note(),
         "hardware": hw,
         "summary": hwprobe.summary_lines(hw),
         "ollama": {

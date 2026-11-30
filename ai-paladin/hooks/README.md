@@ -48,6 +48,28 @@ Every decision, allowed or refused, is appended to `hooks.jsonl` in the log
 folder (`~/.local/state/ai-paladin/logs/` by default). The hook **fails
 closed**: if it errors, or gets input it cannot read, it refuses the call.
 
+### What it logs: the package log
+
+Since v0.5.0 the hook also writes each package an install command asks for
+to `packages.jsonl` in the same folder, with its verdict (`allowed` or
+`blocked`). It recognises `pip`, `pipx`, `uv`, `poetry`, `npm`, `pnpm`,
+`yarn`, `cargo`, `go get`, `gem`, `apt`, `dnf`, `yum`, `zypper`, `apk`,
+`pacman`, `brew`, `snap` and `flatpak`, wherever the rules above would see
+the command.
+
+**This is a record, not a rule.** It is written after the hook has decided
+and cannot change the decision; if the log cannot be written, the decision
+stands and the failure goes to `hooks.jsonl`. v0.5.0 does not stop an
+install because of a known vulnerability; it records the install.
+
+When a command gives no exact version (`pip install requests`), the version
+is read back from disk at the hook's next call (`*.dist-info` folders,
+`node_modules`, `Cargo.lock`, `go.mod`, `Gemfile.lock`, the dpkg status
+file) and written as a `resolved` line. No package manager is run. Limits:
+it reports what is on disk in the places it looks; a logged command is a
+request, not proof of what was installed; and an install the hook does not
+see (a person's terminal, a program fetching for itself) is not logged.
+
 ## Turning it on and off
 
 Only a person does this. The hook refuses an agent that tries to run these
