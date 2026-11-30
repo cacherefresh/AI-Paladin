@@ -535,7 +535,7 @@
     <div class="chat">
       <div class="seal" id="seal">
         <span class="sdot"></span>
-        <b>PERIMETER SEALED</b>
+        <b id="sealTitle">PERIMETER SEALED</b>
         <span class="ss" id="sealScope">loopback only &mdash; 127.0.0.0/8, ::1, AF_UNIX</span>
         <span class="ss" id="sealBlocks"></span>
         <span class="pin" id="sealPin">guard verified at boot</span>
@@ -771,11 +771,15 @@ async function boot(){
   $("#editsChk").checked = !!PARENT;
   toHost({type: "ready"});
 
-  /* Deep link: /?mode=sovereign opens straight into a posture. Same code path
+  /* Deep link: /?mode=off-grid opens straight into a posture. Same code path
      as clicking the button - it POSTs, it audits, and defaults.lock_mode still
      overrides it - so a link can never reach a posture a click could not. */
   const want = new URLSearchParams(location.search).get("mode");
-  if(want && want !== MODE && CFG.modes.some(m => m.id === want)) setMode(want);
+  /* A pre-v0.5.0 link to ?mode=sovereign on a node whose old policy was
+     migrated reaches off-grid, never something looser. */
+  const wanted = (want === "sovereign" && !CFG.modes.some(m => m.id === want)
+                  && CFG.modes.some(m => m.id === "off-grid")) ? "off-grid" : want;
+  if(wanted && wanted !== MODE && CFG.modes.some(m => m.id === wanted)) setMode(wanted);
 }
 
 function greet(){
@@ -786,9 +790,17 @@ function greet(){
 }
 
 /* ---------- modes ---------- */
+/* Most restrictive first: off-grid > sovereign > slow > fast > superfast.
+   The server already sends them in that order (ai_paladin/router/postures.py);
+   this keeps the bar right if a custom policy lists them otherwise. */
+const POSTURE_ORDER = ["off-grid", "sovereign", "slow", "fast", "superfast"];
+function orderedModes(){
+  const rank = id => { const i = POSTURE_ORDER.indexOf(id); return i < 0 ? 99 : i; };
+  return CFG.modes.slice().sort((a, b) => rank(a.id) - rank(b.id));
+}
 function renderModes(){
   const pin = (CFG.posture||{}).lock_mode;
-  $("#modebar").innerHTML = CFG.modes.map(m => `
+  $("#modebar").innerHTML = orderedModes().map(m => `
     <button class="mode ${m.id===MODE?'sel':''}" data-m="${m.id}"
             ${pin && m.id!==pin ? "disabled" : ""}
             title="${pin && m.id!==pin ? 'Pinned to '+pin+' by defaults.lock_mode in router/policy.yaml' : esc(m.description||m.tagline||'')}"
@@ -819,13 +831,23 @@ async function setMode(id){
       return; }
     CFG.posture = st; renderSeal(st);
     const m = CFG.modes.find(x => x.id === id) || {};
+    const allow = (st.guard||{}).allow || [];
     if(st.sealed)
       add("system", `<div class="route local"><span class="ri">&#128737;</span><div>
-        <b>Perimeter sealed &mdash; ${esc(m.name||id)}</b>
-        <div class="rr">The egress guard is armed. Every destination that is not
+        <b>Off-grid &mdash; ${esc(m.name||id)}</b>
+        <div class="rr">The egress guard is armed for this process. Every destination that is not
         this machine is now refused at the socket, DNS included. BIG-AI is not
-        declined &mdash; it is unreachable.</div></div></div>`);
-    else if(prev && (CFG.modes.find(x=>x.id===prev)||{}).seal_egress)
+        declined &mdash; it is unreachable. On-prem internet access is off.</div></div></div>`);
+    else if(st.bigai_blocked)
+      add("system", `<div class="route local"><span class="ri">&#128737;</span><div>
+        <b>Sovereign &mdash; BIG-AI blocked</b>
+        <div class="rr">BIG-AI is refused. The on-prem model's internet access setting applies,
+        through the keyword gate, ${allow.length
+          ? "but only to: <code>" + allow.map(esc).join("</code>, <code>") + "</code>."
+          : "but <code>allow_domains</code> is empty, so no host may be reached."}
+        Process-level guard, not a host firewall.</div></div></div>`);
+    else if(prev && ((CFG.modes.find(x=>x.id===prev)||{}).seal_egress
+                     || (CFG.modes.find(x=>x.id===prev)||{}).block_bigai))
       add("system", `<div class="route" style="border-color:#7f1d1d"><span class="ri">&#9888;</span><div>
         <b>Perimeter lifted</b><div class="rr">Posture changed to
         <code>${esc(id)}</code>. Outbound network access is available again.
@@ -835,7 +857,8 @@ async function setMode(id){
 
 function renderSeal(st){
   const g = st.guard || {};
-  $("#seal").classList.toggle("on", !!st.sealed);
+  $("#seal").classList.toggle("on", !!(st.sealed || st.bigai_blocked));
+  $("#sealTitle").textContent = st.sealed ? "OFF-GRID" : "SOVEREIGN \u00b7 BIG-AI BLOCKED";
   if(g.scope) $("#sealScope").textContent = g.scope;
   $("#sealBlocks").textContent = g.blocks
     ? g.blocks + " outbound attempt" + (g.blocks===1?"":"s") + " refused"
@@ -1073,7 +1096,11 @@ function routeCard(d){
   const terms = [...byTerm.entries()]
     .map(([t, wheres]) => `<span class="chip" title="found in: ${esc(wheres.join(", "))}">`
       + `${esc(t)}${wheres.length > 1 ? ` &times;${wheres.length}` : ""}</span>`).join("");
-  const head = d.locked ? "PINNED ON-PREM &mdash; protected IP detected"
+  const protectedHit = (d.classification.matches||[]).length > 0;
+  const head = d.locked && protectedHit ? "PINNED ON-PREM &mdash; protected IP detected"
+             : d.sealed ? "ON-PREM &mdash; off-grid, nothing leaves"
+             : d.bigai_blocked ? "ON-PREM &mdash; sovereign, BIG-AI blocked"
+             : d.locked ? "PINNED ON-PREM"
              : d.target === "onprem" ? "Routed to on-prem"
              : "Routed to BIG-AI &mdash; leaving your network";
   return `<div class="route ${cls}"><span class="ri">${icon}</span><div>
@@ -1619,7 +1646,7 @@ async function pullModel(id){
   if(r.status === 409 && st.confirm_challenge){
     const ok = await askConfirm("Download " + id + "?",
       st.error + "\n\nThe download is made by your local Ollama and is written to the audit log. "
-      + "It is refused while the sovereign posture is armed.", "Download");
+      + "It is refused while the off-grid or sovereign posture is armed.", "Download");
     if(!ok) return;
     r = await fetch("/api/models/pull", {method:"POST",
       body: JSON.stringify({model: id, confirm: st.confirm_challenge})});

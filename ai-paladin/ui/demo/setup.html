@@ -10,7 +10,7 @@
   `ai-paladin setup`, and by `ai-paladin` when Ollama or a model is missing.
   Same steps and same code as the terminal setup (server/setup_flow.py).
   Every change goes through the router's API: the token, the confirmation
-  challenge, and the sovereign-posture check are enforced there, not here.
+  challenge, and the off-grid and sovereign posture checks are enforced there, not here.
 -->
 <style>
   :root{
@@ -119,7 +119,7 @@
     </div>
   </section>
   <footer>Everything here is checked by the router: the API token, a single-use
-    confirmation for each download, and the sovereign posture.</footer>
+    confirmation for each download, and the off-grid and sovereign postures.</footer>
 </main>
 
 <div class="ask" id="ask" role="dialog" aria-modal="true" aria-labelledby="askTitle">
@@ -265,7 +265,7 @@ function render(){
   const sb = $("#sealed");
   sb.hidden = !S.sealed;
   sb.textContent = S.sealed ? "Downloads are off: " + S.sealed + ". Nothing may be fetched from outside this machine. "
-    + "Bring Ollama and the models in by hand (docs/MODELS.md, \"Air-gapped machines\")." : "";
+    + "Bring Ollama and the models in by hand (docs/MODELS.md, \"Offline machines\")." : "";
   renderOllama(); renderModels();
   if(S.needs.length){ mark(4, "todo", "not yet");
     $("#left").textContent = "Still missing: " + S.needs.join("; ") + ". The console works without these, "
