@@ -268,6 +268,23 @@ const tests = {
     assert.ok(!up.includes('id="install"') && !up.includes('id="start"'));
     assert.ok(up.includes("The router is running."));
   },
+  async "the status bar names both scores, in words, and says what the scan does not do"() {
+    const v = { chip: { label: "CVE 9.8 critical", band: "critical" },
+                chip_label: "CVE 9.8 critical \u00b7 system 7.5 high",
+                settings: { enabled: true }, query_allowed: true };
+    const s = ext.vulnSummary(v);
+    assert.strictEqual(s.text, "CVE 9.8 critical \u00b7 system 7.5 high");
+    assert.ok(/critical/.test(s.lines[0]) && /system 7\.5 high/.test(s.lines[0]));
+    assert.ok(s.lines.some((l) => /does not block an install/.test(l)));
+    const sealed = ext.vulnSummary(Object.assign({}, v, {
+      query_allowed: false, query_why: "off-grid: not refreshed" }));
+    assert.ok(sealed.lines.some((l) => /Nothing is sent/.test(l) && /off-grid/.test(l)));
+    const off = ext.vulnSummary(Object.assign({}, v, { settings: { enabled: false } }));
+    assert.ok(off.lines.some((l) => /switched off/.test(l)));
+    // an older router, or no answer: nothing is added, and nothing is invented
+    assert.deepStrictEqual(ext.vulnSummary(null), { text: "", lines: [] });
+    assert.deepStrictEqual(ext.vulnSummary({}), { text: "", lines: [] });
+  },
   async "the side bar can frame the setup page from the router only"() {
     const html = ext.consoleHtml("http://127.0.0.1:8722", true, "setup");
     assert.ok(html.includes('"http://127.0.0.1:8722/setup"'));
