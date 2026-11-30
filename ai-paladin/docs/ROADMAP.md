@@ -588,13 +588,42 @@ is precisely the thing we do not do anywhere else.
 
 ## 8. Hardware-aware model picker — then TurboQuant
 
-**Partly built (2026-11-19). Linux only to start. Open-source licences only.**
+**Mostly built (v0.4.0, 2026-11-29). Linux only. Open-source licences only.**
 
-Built: the phase 3 catalog (`models/catalog.yaml`, licence allowlist
-enforced at the API) and a picker for the engineer role only, with role
-labels, persisted to `local_models.yaml` in the settings folder. See `docs/MODELS.md`.
-Not built: the hardware probe, fit colouring, pickers for the other roles,
-digest verification, and TurboQuant.
+Built: phases 1 to 5 - the hardware probe (`ai_paladin/server/hwprobe.py`),
+the fit calculation and tiers (`ai_paladin/router/fit.py`), the catalog with
+roles and origins, a picker and resource sliders for every local bot
+(`ai_paladin/nodes/bots.py`), confirmed downloads, custom models, and
+`ai-paladin setup`. See the root README and `docs/MODELS.md`. Where the text
+below says the server never downloads a model, v0.4.0 changed that to
+"never unasked": one model, after a person's confirmation, never while
+sealed.
+
+Not built: digest verification of a pulled model, the budget control that
+recolours the list at 50 / 75 / 100% of the machine, measured clerk and
+sentry numbers for the US replacement models, and TurboQuant itself
+(phase 6). In its place v0.4.0 ships Ollama's own K/V cache compression
+(`q8_0` / `q4_0`) with the saving shown, and a TurboQuant figure labelled as
+an estimate that is not running.
+
+### Feature requests noted for later (2026-11-29)
+
+- **A service-wide hard memory cap.** The per-bot RAM figure is a budget
+  the router enforces by refusing models and shortening context; it is not
+  an operating-system limit. A hard cap on everything Ollama uses would be
+  a real limit. For a system service it is systemd's `MemoryMax=` on
+  `ollama.service`, which needs sudo - and v0.4.0's rule is that everything
+  works from `pip install` without sudo, so it was left out. The no-sudo
+  route to investigate: start the user-level Ollama under
+  `systemd-run --user --scope -p MemoryMax=...` (cgroup v2 delegation
+  permitting), set from one extra slider. What happens to a model when the
+  cap is hit (the kernel kills the process) has to be handled and shown.
+- **A real TurboQuant backend.** Needs a llama.cpp build that includes it
+  (mainline closed the request in August 2026; community forks carry
+  `turbo3` / `turbo4`), run as a second backend beside Ollama, pinned to a
+  commit and measured in `bench/` before any claim. A third-party fork
+  inside a containment product is a supply-chain decision, not only an
+  engineering one.
 
 Today the roster names three fixed models and assumes the machine can hold
 them. To let anyone download AI-Paladin and run it, the UI needs to see the

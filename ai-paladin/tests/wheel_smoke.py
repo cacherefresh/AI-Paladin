@@ -92,19 +92,24 @@ def main() -> int:
     need = ["ai_paladin/_shipped/" + "/".join(rel)
             for rel in config_layers.SHIPPED_FILES.values()]
     need += ["ai_paladin/_shipped/ui/demo/index.html",
+             "ai_paladin/_shipped/ui/demo/setup.html",
              "ai_paladin/_shipped/hooks/pre_tool_use.py"]
     absent = [n for n in need if n not in names]
     assert not absent, "shipped defaults missing from the wheel: %s" % absent
     assert not [n for n in names if ".egg-info/" in n or "/logs/" in n
                 or n.endswith("local_models.yaml")
                 or n.endswith("web_accounts.yaml")], "stray files in wheel"
-    repo_only = ("AGENTS.md", "CLAUDE.md", "HANDOFF.md")
+    repo_only = ("AGENTS.md", "CLAUDE.md", "HANDOFF.md", "DEVELOPER_NOTES.md")
     leaked = [n for n in names
               if any(n == x or n.endswith("/" + x) for x in repo_only)]
     assert not leaked, "repo-only agent files must not ship in the wheel: %s" % leaked
     leaked_assets = [n for n in names
                      if n == "assets" or n.startswith("assets/")]
     assert not leaked_assets, "repo-only assets/ must not ship in the wheel: %s" % leaked_assets
+    # The logo files by name, wherever they might be copied to.
+    logos = set(os.listdir(os.path.join(REPO, "assets", "logo")))
+    leaked_logos = [n for n in names if n.rsplit("/", 1)[-1] in logos]
+    assert not leaked_logos, "logo files must not ship in the wheel: %s" % leaked_logos
 
     step("3. installing into a clean venv")
     venv = os.path.join(tmp, "venv")

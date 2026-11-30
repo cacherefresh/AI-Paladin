@@ -15,7 +15,7 @@ marked live here, the only official source is the GitHub repository.
 | Publisher / organisation ID | `cacherefresh` |
 | Publisher display name | ℂacheℝefresh |
 | VS Code display name | ℂacheℝefresh's AI-Paladin |
-| Licence | Modified Apache License 2.0 - Apache 2.0 terms unaltered, plus a non-binding preamble. See [LICENSE](../LICENSE). |
+| Licence | Functional Source License 1.1, Apache 2.0 future licence (`FSL-1.1-ALv2`), terms unaltered, plus a non-binding preamble. Free for internal use; no competing commercial product or service; each version becomes Apache-2.0 two years after release. Versions before 0.4.0 are Apache-2.0. See [LICENSE](../LICENSE). |
 
 Registries accept only ASCII in names, so the identifiers are always
 `cacherefresh` and `ai-paladin`, never the double-struck letters. The full

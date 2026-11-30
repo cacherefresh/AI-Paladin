@@ -43,6 +43,11 @@ _M = {
     "web_requests": 0,          # on-prem model's own internet requests
     "web_writes": 0,            # of which POST (readwrite mode only)
     "web_bytes_out": 0,         # request bytes those sent - also in bytes_egressed
+    # Model downloads a person confirmed. Inbound bytes, so not "egressed",
+    # but they are the router causing traffic, and are counted.
+    "model_pulls": 0,
+    "model_pulls_failed": 0,
+    "model_bytes_downloaded": 0,
 
     # ---- BIG-AI consumption -------------------------------------------
     "bigai_calls": 0,
@@ -131,6 +136,61 @@ def record_web(method: str, bytes_out: int, task_id: str = "", host: str = ""):
     _append({"ts": datetime.now(timezone.utc).isoformat(), "kind": "web",
              "task_id": task_id, "method": method, "host": host,
              "bytes": int(bytes_out)})
+
+
+def record_pull(model: str, outcome: str, size_gb: float = 0.0,
+                bytes_in: int = 0, error: str = ""):
+    """A confirmed model download: 'started', 'finished' or 'failed'."""
+    with _lock:
+        if outcome == "finished":
+            _M["model_pulls"] += 1
+            _M["model_bytes_downloaded"] += int(bytes_in)
+        elif outcome == "failed":
+            _M["model_pulls_failed"] += 1
+    rec = {"ts": datetime.now(timezone.utc).isoformat(), "kind": "model_pull",
+           "model": model, "outcome": outcome}
+    if size_gb:
+        rec["size_gb"] = size_gb
+    if bytes_in:
+        rec["bytes"] = int(bytes_in)
+    if error:
+        rec["error"] = error
+    _append(rec)
+
+
+def record_kv(model: str, kv_type: str, ctx: int, size_bytes: int,
+              size_vram: int = 0):
+    """
+    A loaded model's real memory, as Ollama reports it, under the K/V cache
+    type its process was started with. Appended only when the figure for
+    (model, type, context) changes. ai_paladin/server/kvstats.py reads these
+    back to show a measured saving.
+    """
+    _append({"ts": datetime.now(timezone.utc).isoformat(), "kind": "kv",
+             "model": model, "kv_type": kv_type, "ctx": int(ctx),
+             "size_bytes": int(size_bytes), "size_vram": int(size_vram)})
+
+
+def files() -> list:
+    """The audit files on disk, for the Metrics menu."""
+    out = []
+    for name, what in (("metrics.jsonl", "routing decisions, token use, "
+                        "egress, web calls, model downloads, K/V readings"),
+                       ("events.jsonl", "everything the console shows"),
+                       ("notifications.jsonl", "the notification screen"),
+                       ("hooks.jsonl", "Claude Code hook decisions"),
+                       ("ollama.log", "the Ollama AI-Paladin started itself")):
+        path = log_file(name)
+        try:
+            st = os.stat(path)
+            out.append({"name": name, "path": path, "what": what,
+                        "exists": True, "bytes": st.st_size,
+                        "modified": datetime.fromtimestamp(
+                            st.st_mtime, timezone.utc).isoformat()})
+        except OSError:
+            out.append({"name": name, "path": path, "what": what,
+                        "exists": False, "bytes": 0, "modified": None})
+    return out
 
 
 def record_block():

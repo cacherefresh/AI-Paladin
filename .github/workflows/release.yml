@@ -4,8 +4,9 @@
 # GitHub environments, and only Rob approves a production upload.
 # The click-by-click steps are in docs/RELEASING.md.
 #
-# TestPyPI: dispatch this workflow from `development` or `sanctuary`
-# (target=testpypi). A workflow_dispatch workflow has to exist on
+# TestPyPI: dispatch this workflow from a release branch
+# `release/vX.Y.Z` (target=testpypi); `sanctuary` is also allowed. A
+# release branch must be named after the VERSION it carries. A workflow_dispatch workflow has to exist on
 # the default branch (`sanctuary`) before GitHub will let you start
 # it; that is why this file is also on sanctuary. The Lead Engineer
 # GitHub App cannot start workflow runs, so Rob starts them from
@@ -90,7 +91,15 @@ jobs:
                   )
               print(f"tag {ref_name} matches VERSION {base}")
               version = base
-          else:
+          elif ref_name.startswith("release/"):
+              expected = "release/v" + base
+              if ref_name != expected:
+                  sys.exit(
+                      f"Branch {ref_name} does not match VERSION {base} "
+                      f"(expected {expected}). A release branch is named "
+                      "after the version it releases."
+                  )
+          if ref_type != "tag":
               suffix = os.environ.get("PRERELEASE", "").strip()
               if not suffix:
                   version = base
@@ -140,7 +149,8 @@ jobs:
           sdists = list(dist.glob("*.tar.gz"))
           assert len(wheels) == 1 and len(sdists) == 1, (wheels, sdists)
 
-          forbidden = ("AGENTS.md", "CLAUDE.md", "HANDOFF.md")
+          forbidden = ("AGENTS.md", "CLAUDE.md", "HANDOFF.md",
+                       "DEVELOPER_NOTES.md")
           also_forbid = ("HUMAN_C_SUITE_DOCUMENTATION", "PITCH_DECK")
 
           def leak(names):
@@ -185,7 +195,7 @@ jobs:
   publish-testpypi:
     name: Publish to TestPyPI
     needs: build
-    if: github.event_name == 'workflow_dispatch' && inputs.target == 'testpypi' && (github.ref == 'refs/heads/sanctuary' || github.ref == 'refs/heads/development')
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'testpypi' && (github.ref == 'refs/heads/sanctuary' || startsWith(github.ref, 'refs/heads/release/v'))
     runs-on: ubuntu-latest
     environment:
       name: testpypi

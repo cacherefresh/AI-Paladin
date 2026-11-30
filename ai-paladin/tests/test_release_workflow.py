@@ -67,11 +67,22 @@ class ReleaseWorkflowTest(unittest.TestCase):
         self.assertIn("AGENTS.md", self.wf)
         self.assertIn("prerelease", self.wf)
 
-    def test_testpypi_job_is_limited_to_known_branches(self):
-        self.assertIn("refs/heads/sanctuary", self.wf)
-        self.assertIn("refs/heads/development", self.wf)
+    def test_testpypi_job_is_limited_to_release_branches_and_sanctuary(self):
+        job = self.wf.split("publish-testpypi:")[1].split("publish-pypi:")[0]
+        self.assertIn("refs/heads/sanctuary", job)
+        self.assertIn("startsWith(github.ref, 'refs/heads/release/v')", job)
+        # development, feature and bugfix branches do not publish
+        self.assertNotIn("refs/heads/development", job)
         self.assertNotIn("refs/heads/DEVELOPMENT", self.wf)
-        self.assertNotIn("refs/heads/feature/distribution-init", self.wf)
+        self.assertNotIn("refs/heads/feature/", job)
+
+    def test_release_branch_name_must_match_version(self):
+        self.assertIn('expected = "release/v" + base', self.wf)
+        self.assertIn("does not match VERSION", self.wf)
+
+    def test_ci_runs_on_release_branches(self):
+        ci = (_REPO / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        self.assertIn('"release/**"', ci)
 
 
 class ReleasingDocsTest(unittest.TestCase):
@@ -107,6 +118,7 @@ class ReleasingDocsTest(unittest.TestCase):
         self.assertIn("Actions tab", self.text)
         self.assertIn("prerelease=rc1", self.text)
         self.assertIn("development", self.text)
+        self.assertIn("release/v", self.text)
         self.assertNotIn("DEVELOPMENT", self.text)
         self.assertNotIn("feature/distribution-init", self.text)
 
@@ -116,7 +128,7 @@ class PackagingMetadataTest(unittest.TestCase):
     def test_pyproject_uses_spdx_license_and_current_setuptools(self):
         text = PYPROJECT.read_text(encoding="utf-8")
         self.assertIn('requires = ["setuptools>=77"]', text)
-        self.assertIn('license = "Apache-2.0"', text)
+        self.assertIn('license = "FSL-1.1-ALv2"', text)
         self.assertIn('license-files = ["LICENSE", "NOTICE"]', text)
         self.assertNotIn("License :: OSI Approved :: Apache Software License", text)
         self.assertNotIn("license = {text", text)

@@ -225,6 +225,27 @@ internet_access:
   allow_domains: []
   #   example:  [lite.duckduckgo.com, docs.python.org, pypi.org]
 
+# Which vendors' models may run here at all. Enforced in code
+# (ai_paladin/router/origin.py) at model selection, at boot, in the worker
+# just before a run, and at the download endpoint - for every bot: sentry,
+# clerk and the on-prem model.
+#
+#   restrict  true: only models whose catalog `origin` is on `allow`.
+#   allow     vendor countries, exactly as written in models/catalog.yaml.
+#   lock      true: the dashboard cannot switch the rule off.
+#
+# A person can switch it off from the dashboard unless `lock` is true. That
+# takes a server-issued confirmation, is written to the audit log, and is
+# reported at every boot as WEAKENED while it stays off. A policy.yaml with
+# no model_origin section is treated as restrict: true, allow: [US].
+#
+# LIMIT: `origin` is a recorded label - the country of the vendor that
+# released the model. Nothing verifies where a file of weights came from.
+model_origin:
+  restrict: true
+  allow: [US]
+  lock: false
+
 # Token accounting. Rates are DELIBERATELY unset: AI-Paladin does not ship a
 # vendor price list, because a stale one is worse than none. Set your own
 # contracted rates here and the ledger will compute spend and avoided spend;
@@ -286,4 +307,16 @@ notifications:
     - id: onprem.changed
       label: On-prem model or internet access changed
       severity: warning
+    - id: models.origin
+      label: Model-origin rule changed or refused a model
+      severity: warning
+    - id: models.download
+      label: A model download was started, finished or refused
+      severity: warning
+    - id: workspace.changed
+      label: The editor's project folder was registered or refused
+      severity: info
+    - id: edits
+      label: An edit was proposed, accepted, rejected or not shown
+      severity: info
   sink: logs/notifications.jsonl

@@ -6,8 +6,8 @@ creating files.
 ## Who works on this repo
 
 This file lives at the repository root, outside the pip package. It is
-not shipped in the wheel or the sdist. The same is true of `CLAUDE.md`
-and `HANDOFF.md`.
+not shipped in the wheel or the sdist. The same is true of `CLAUDE.md`,
+`HANDOFF.md` and `DEVELOPER_NOTES.md`.
 
 Two kinds of tools work on this code:
 
@@ -19,11 +19,16 @@ Two kinds of tools work on this code:
 They follow the same rules:
 
 - Bots only create branches named `feature/...` or `bugfix/...`, cut
-  from `development`, and only open pull requests into `development`.
+  from `development` (or, for a fix to a release, from
+  `release/vX.Y.Z`), and open pull requests into `development` or
+  into a release branch. See "Release branches" below.
   Rob always reviews and merges. Bots never merge, never push to
   `sanctuary` or `development` directly, and they never publish to
   PyPI, TestPyPI, a PPA or the VS Code Marketplace. How Rob publishes
   the pip package is in `docs/RELEASING.md`.
+- Every pull request gets exactly one release-target label, such as
+  `v0.4.0 release target`. A bot that opens a PR applies it itself
+  when it can. See "Release-target labels on pull requests" below.
 - Do not edit `router/keywords.yaml`, `router/policy.yaml` or
   `security/policies/` to make a test pass. See "The gates are data,
   not prose" below.
@@ -31,6 +36,8 @@ They follow the same rules:
   and frozen versions" below.
 - The project version comes from the root `VERSION` file. pip, the
   VS Code extension and Ubuntu must match it. See "Versioning" below.
+- Models, downloads, resource controls and edits have their own rules
+  since v0.4.0. See "Models, downloads, resources and edits" below.
 - The current work queue, so any tool can pick up where the last one
   stopped, is in **`HANDOFF.md`** at the repository root (committed).
   Update that file when the queue changes. Session scratch still goes
@@ -52,16 +59,104 @@ work happens here.
 
 New work is cut from `development` onto a `feature/...` or
 `bugfix/...` branch. Bots and Claude Code open pull requests into
-`development` only. Rob reviews and merges those PRs. Only Rob
-promotes `development` into `sanctuary`.
+`development`. Rob reviews and merges those PRs.
 
-Before any merge of `development` into `sanctuary`, Rob publishes
-the current `development` build to TestPyPI and smoke-tests the
-install on a separate, clean Ubuntu machine with Python (not the
-development machine). Only after that test passes may sanctuary be
-updated (merge commit). The `v*` tag on sanctuary is what publishes
-to production PyPI; the merge itself does not. The numbered order
-and the install commands are in `docs/RELEASING.md`.
+**Release branches (from v0.4.0, decided by Rob 2026-11-29).** When
+the work for a version is in `development`, Rob cuts
+`release/vX.Y.Z` from it (lowercase, named after the `VERSION` it
+carries, for example `release/v0.4.0`). From then on:
+
+- `development` is open for the next version's work. Nothing more
+  goes into the release except fixes.
+- A fix for the release goes on a `bugfix/...` branch cut from
+  `release/vX.Y.Z`, with a PR into `release/vX.Y.Z`. After it is
+  merged, the release branch is merged back into `development`, so
+  the fix is not lost.
+- TestPyPI builds come from the release branch. The release workflow
+  refuses a release branch whose name does not match `VERSION`.
+- Rob promotes `release/vX.Y.Z` into `sanctuary` (merge commit),
+  tags `vX.Y.Z` on sanctuary, and afterwards merges `sanctuary` back
+  into `development`.
+- **Release branches are kept forever** (Rob, 2026-11-29). They are
+  never deleted, and the ruleset makes them undeletable. After its
+  release, a release branch takes no more changes; a fix to a released
+  version is a new version with its own release branch.
+
+Bots may open PRs into a release branch (fixes only) and the
+promotion PR from it into `sanctuary`. Only Rob creates release
+branches, merges, runs workflows and publishes.
+
+**What GitHub enforces** (rulesets, read 2026-11-29):
+
+- "protect sanctuary": every branch except `feature/**` and
+  `bugfix/**` (so `sanctuary`, `development` and release branches).
+  Updates and deletion only by the bypass list (Rob), no force
+  pushes, changes by pull request with one approval.
+- "release branches are non deletable": `release/**/*`. Updates and
+  deletion restricted, no force pushes.
+- "protect release tags": tags `v*` cannot be deleted, moved or
+  force-updated. Never try to retag a version; the next release is a
+  new `VERSION`.
+
+Agents never delete branches. After a merge, Rob deletes `feature/...`
+and `bugfix/...` branches by hand; `development`, `sanctuary` and
+release branches are never deleted. GitHub's "Automatically delete
+head branches" setting stays off (it deleted `development` once). See
+`DEVELOPER_NOTES.md`.
+
+Do not work around a ruleset (for example by asking for a bypass, or
+by recreating a branch under another name). If a step needs a
+protected branch changed, open the pull request and tell Rob.
+
+The whole pattern, with a diagram and who does each step, is in
+**`DEVELOPER_NOTES.md`** at the repository root. Keep it and this
+section in step when the branching changes.
+
+Before a release branch is merged into `sanctuary`, Rob publishes it
+to TestPyPI and smoke-tests the install on a separate, clean Ubuntu
+machine with Python (not the development machine). Only after that
+test passes may sanctuary be updated. The `v*` tag on sanctuary is
+what publishes to production PyPI; the merge itself does not. The
+numbered order and the install commands are in `docs/RELEASING.md`.
+
+### Release-target labels on pull requests
+
+Every pull request carries exactly one label naming the release its work
+is for. The labels exist on GitHub (created by Rob, 2026-11-29):
+
+| Label | For |
+|---|---|
+| `v0.4.0 release target` | the v0.4.0 release: `feature/v0.4.0` and fixes to it |
+| `v0.5.0 release target` | package log and vulnerability panel (`docs/ROADMAP.md` section 10) |
+| `v0.6.0 release target` | the install guard (`docs/ROADMAP.md` section 10) |
+
+This applies to both kinds of merge:
+
+- a `feature/...` or `bugfix/...` branch into `development`: the label of
+  the release the work goes towards;
+- a `bugfix/...` branch into `release/vX.Y.Z`: that release's label;
+- `release/vX.Y.Z` into `sanctuary`: that release's label.
+
+Rules:
+
+- The release target is the version that will be in `VERSION` when the
+  work ships, not the version in `VERSION` today.
+- One target per PR. If a branch's work spans two releases, split it.
+- When a release needs a label that does not exist yet (v0.7.0 and on),
+  say so to Rob; do not invent label names. Name it the same way:
+  `v<VERSION> release target`.
+- Other labels (`enhancement`, `bug`, `documentation`, `Distribution`)
+  may be added beside the release target.
+- A bot that opens the PR applies the label when it opens it. The Grok
+  bot acting as `ai-paladin-lead-engineer-bot` needs the GitHub App's
+  pull-request (or issues) write permission for that; labels are set
+  through the issues API.
+- Whoever opens the PR also names the label in the first line of the
+  description (`Release target: v0.4.0`). That keeps the target visible
+  if the label could not be applied, and lets Rob check it at merge.
+- An agent that cannot apply labels itself (no `gh`, or no permission)
+  says so in its message to Rob, so he applies it when he merges.
+- The issue for a release's work carries the same label.
 
 ## Scratch notes go in `TEMPORARY/TEMP_NOTES.md`
 
@@ -86,7 +181,7 @@ Concretely:
 |---|---|
 | A reusable runbook or procedure | `ai-paladin/docs/` - committed |
 | How to publish the pip package | `docs/RELEASING.md` (repo root, outside the package) - committed |
-| Brand logo and favicons | `assets/logo/` (repo root, outside the package) - committed |
+| Logos and favicons | `assets/logo/` (repo root, outside the package) - committed. `cacherefresh-logo-*` is the company logo, and the favicons (`favicon*`) are made from it; `ai-paladin-*-teal.gif` is the product logo, used by the README and the VS Code extension icon |
 | Design intent, roadmap, honest limits | `ai-paladin/docs/ROADMAP.md` - committed |
 | What a module does and why | its own `README.md` - committed |
 | This session's staging notes, todo, layout | `TEMPORARY/TEMP_NOTES.md` - ignored |
@@ -122,6 +217,66 @@ comments, docs, the demo runbook or the pitch deck - is a defect. When
 describing what is enforced, state the scope and the limit in the same
 sentence.
 
+## Models, downloads, resources and edits
+
+Rules that came in with v0.4.0. They follow from the two sections above:
+gates are enforced in code, and nothing is claimed that is not enforced.
+
+**The model-origin rule is a gate.** `model_origin` in
+`router/policy.yaml` (default: US only) is enforced by
+`ai_paladin/router/origin.py` at four points: selection, boot, the worker
+just before a request, and downloads. Keep all four when you change model
+code, and never add a path that reaches a model without it. A bot with no
+model that passes the rules is stopped; do not add a fallback to a refused
+model. Do not change the default, the allowed list or a catalog entry's
+`origin` to make a test or a demo work. When describing the rule, say in
+the same sentence that it checks the catalog's recorded origin, not where
+weights came from.
+
+**Nothing is downloaded unasked.** `pip install` fetches only the package.
+Ollama and models are fetched only by `ai-paladin setup` (one yes/no each,
+in the setup window or the terminal) or the dashboard's Download button,
+each behind a server-issued confirmation for that one download, and never
+while the sovereign posture is armed. The setup window
+(`ui/demo/setup.html`, `server/setup_flow.py`, `server/window.py`) is a
+browser in app mode, not a GUI toolkit: do not add Tk, Qt or GTK, which
+need system packages and sudo. The VS Code extension may install and start
+the router, but only by running a command in a visible terminal after a
+click (the install after a modal showing the exact command), never sudo,
+and only from machine-scoped settings a workspace cannot set. It does not
+install Ollama or models itself; that stays behind the router's checks. Do not add a
+download at start-up, on a timer, in a test, or "because the model is
+missing". Agents do not run `ai-paladin setup` or `ollama pull`; the hook
+refuses both. Tests stand in for the network and for Ollama.
+
+**No sudo.** Everything a user needs must work from `pip install` as an
+ordinary user. AI-Paladin never runs sudo and never starts, stops or
+reconfigures a system service. Where something can only be done with sudo,
+print the command for an administrator and say that it needs one. A feature
+that would require sudo goes in `docs/ROADMAP.md` as a note, not in the
+code.
+
+**Say what a control really does.** Cores and GPU share are exact settings.
+The RAM figure is a budget the router enforces, not an operating-system
+limit: call it a budget everywhere. A chosen K/V cache type is not "in
+force" until the running Ollama was started with it; show what is in force.
+
+**Three kinds of number, never mixed.** *Measured* (read from this machine),
+*calculated* (arithmetic from known dimensions) and *estimate* (an
+assumption is involved) are labelled as such wherever a number is shown or
+written. TurboQuant is not in Ollama or mainline llama.cpp: any TurboQuant
+figure is an estimate of something that is not running, and says so. Speeds
+from the bandwidth rule are estimates. A hardware value that was not read
+from the machine is marked "assumed".
+
+**The router never writes a project file.** `ai_paladin/nodes/edits.py`
+proposes; the VS Code extension applies an edit only when a person accepts
+its diff, after re-checking the path and the file's hash. Keep
+`edits.py` free of any file write (a test enforces it). Do not add an
+auto-accept, a "trust this session" switch, or a way for the model to run
+commands. The extension has no command that changes the posture; keep it
+that way.
+
 ## Brand name: ℂacheℝefresh, with an ASCII fallback
 
 Write the publisher's name as **ℂacheℝefresh** (U+2102 DOUBLE-STRUCK CAPITAL C,
@@ -147,7 +302,7 @@ people who type it in ASCII still find us.
 ## Versioning
 
 The file `VERSION` at the repository root is the single source for the
-project version (currently 0.3.0; distribution ships as v0.3). pip, the
+project version (currently 0.4.0). pip, the
 VS Code extension and the Ubuntu package must all use that same number.
 
 - `pyproject.toml` reads `VERSION` (`[tool.setuptools.dynamic] version = {file = "VERSION"}`).
@@ -160,6 +315,14 @@ VS Code extension and the Ubuntu package must all use that same number.
   `DISTRIBUTION/debian/changelog`, `ubuntu/debian/changelog`) must match
   `VERSION`.
 - `ai-paladin/tests/test_version.py` fails if any of the above drift.
+
+- The README's logo is loaded by absolute address from the release
+  tag (`.../AI-Paladin/v0.4.0/assets/logo/...`), because PyPI shows the
+  README and cannot resolve a path inside the repository. The tag
+  ruleset keeps that tag in place, so the address keeps working. Change the
+  tag in that address when `VERSION` changes; `test_version.py` fails
+  until you do. Until the tag is pushed, the image is broken on GitHub
+  and TestPyPI; that is expected.
 
 Do not hard-code a second project version in `pyproject.toml` or
 `ai_paladin/__init__.py`.
@@ -176,8 +339,8 @@ with two subfolders, `PITCH_DECK/` and `USER_CONFIG/`. Each has:
 
 - `latest/` — the newest version itself, not a copy. A `latest/VERSION`
   marker states which version it is (the pitch deck's latest is v0.2
-  until a v0.3 deck is written; the configuration manual's latest is
-  v0.3.0).
+  until a newer deck is written; the configuration manual's latest is
+  v0.4.0).
 - Frozen prior-version folders (`v0.1/`, `v0.2/`, …) — never edited.
 - `CHANGES.md` — what changed as versions increment.
 
