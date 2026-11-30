@@ -237,7 +237,8 @@ weights came from.
 Ollama and models are fetched only by `ai-paladin setup` (one yes/no each,
 in the setup window or the terminal) or the dashboard's Download button,
 each behind a server-issued confirmation for that one download, and never
-while the off-grid or sovereign posture is armed. The setup window
+while the off-grid posture is armed or pinned (sovereign allows them, with
+the same confirmation and audit; Rob, 2026-11-30). The setup window
 (`ui/demo/setup.html`, `server/setup_flow.py`, `server/window.py`) is a
 browser in app mode, not a GUI toolkit: do not add Tk, Qt or GTK, which
 need system packages and sudo. The VS Code extension may install and start

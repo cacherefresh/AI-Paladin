@@ -60,7 +60,7 @@ setup page, and offers to install and start the router first; see
 The window and the terminal run the same steps on the same code. Every
 change goes through the router: the API token, a single-use confirmation
 for each download that shows its source and size first, and a refusal
-while the off-grid or sovereign posture is armed.
+while the off-grid posture is armed.
 
 Setup is the only place anything is fetched, one confirmation per download:
 
@@ -71,7 +71,15 @@ Setup is the only place anything is fetched, one confirmation per download:
 | Models | Recommends one model per bot that fits this machine and passes the model rules below, and offers to download each. |
 
 In the terminal, `--dry-run` says what it would do and downloads nothing;
-`--yes` answers yes to everything. A node pinned to the off-grid or sovereign posture downloads nothing.
+`--yes` answers yes to everything. A node pinned to the off-grid posture downloads nothing.
+
+The sovereign posture does not stop setup or a model download: it blocks
+BIG-AI and limits the on-device model's web access, and a person may still
+fetch Ollama and models, each with its confirmation. One limit: with
+sovereign armed, the Ollama archive is downloaded by the router itself, so
+the egress guard applies `internet_access.allow_domains` to it and refuses
+the download if the archive's host is not listed. Setup says so when that
+is the case. Models are fetched by Ollama, outside the router's guard.
 
 When you run `ai-paladin` and Ollama is not answering: if there is no system
 service, AI-Paladin starts Ollama itself as your user (loopback only) and
@@ -301,8 +309,9 @@ Models are never downloaded unasked:
 
 - The download starts only after you confirm that one model; the dialog
   states its size and that it comes from the Ollama registry.
-- It is refused while the off-grid or sovereign posture is armed, and for any model the
-  licence or origin rule refuses.
+- It is refused while the off-grid posture is armed, and for any model the
+  licence or origin rule refuses. Sovereign allows it, with the same
+  confirmation.
 - Start, finish, failure and every refusal are written to the audit log and
   to `metrics.jsonl`.
 

@@ -189,15 +189,39 @@ class InstallTests(unittest.TestCase):
             setup_flow.install({"confirm": ctx.exception.challenge}, "test",
                                start=False)
 
-    def test_refused_when_sealed(self):
-        with mock.patch.object(egress_guard, "is_armed", lambda: True):
+    def test_refused_when_off_grid_is_armed(self):
+        with mock.patch.object(egress_guard, "is_sealed", lambda: True):
+            with self.assertRaises(PermissionError) as ctx:
+                setup_flow.install({}, "test", start=False)
+        self.assertIn("off-grid", str(ctx.exception))
+
+    def test_refused_when_pinned_off_grid_in_policy(self):
+        with mock.patch.object(setup_cmd, "sealed_by_policy", lambda p: "off-grid"):
             with self.assertRaises(PermissionError):
                 setup_flow.install({}, "test", start=False)
 
-    def test_refused_when_pinned_sealed_in_policy(self):
-        with mock.patch.object(setup_cmd, "sealed_by_policy", lambda p: "sovereign"):
-            with self.assertRaises(PermissionError):
+    def test_sovereign_armed_does_not_refuse_the_install(self):
+        # Armed with the allowlist scope: not sealed. The install gets as
+        # far as asking for its confirmation.
+        with mock.patch.object(egress_guard, "is_armed", lambda: True), \
+                mock.patch.object(egress_guard, "is_sealed", lambda: False):
+            self.assertEqual(setup_flow.sealed(), "")
+            with self.assertRaises(api_guard.ConfirmationRequired):
                 setup_flow.install({}, "test", start=False)
+
+    def test_sovereign_says_when_the_guard_will_stop_the_ollama_download(self):
+        # The guard is not widened for setup; the page is told what it
+        # will do.
+        with mock.patch.object(egress_guard, "allowlist",
+                               lambda: (["docs.example.com"], None)):
+            note = setup_flow.guard_note()
+        self.assertIn("github.com", note)
+        self.assertIn("allow_domains", note)
+        with mock.patch.object(egress_guard, "allowlist",
+                               lambda: (["github.com"], None)):
+            self.assertEqual(setup_flow.guard_note(), "")
+        with mock.patch.object(egress_guard, "allowlist", lambda: None):
+            self.assertEqual(setup_flow.guard_note(), "")
 
     def test_refused_when_already_installed(self):
         self.hw = dict(HW_NONE, ollama={"mode": "system-service",

@@ -83,14 +83,15 @@ class Console:
 # ---------------------------------------------------------------------------
 
 def sealed_by_policy(policy: dict):
-    """The pinned posture's id when it is off-grid or sovereign (no
-    downloads in either), or None. A pre-v0.5.0 'sovereign' is read as
-    'off-grid' first (ai_paladin/router/postures.py)."""
+    """The pinned posture's id when it is off-grid (sealed to loopback, so
+    no downloads), or None. A pinned sovereign returns None: it blocks
+    BIG-AI, not setup (decision, Rob, 2026-11-30). A pre-v0.5.0 'sovereign'
+    is read as 'off-grid' first (ai_paladin/router/postures.py)."""
     from ai_paladin.router import postures
     policy, _ = postures.migrate(policy)
     lock = (policy.get("defaults") or {}).get("lock_mode")
     for mode in policy.get("modes") or []:
-        if mode.get("id") == lock and postures.blocks_bigai(mode):
+        if mode.get("id") == lock and postures.is_off_grid(mode):
             return lock
     return None
 

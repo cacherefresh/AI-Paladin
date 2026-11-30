@@ -1353,7 +1353,7 @@ tests, docs or commit messages: placeholders only (RFC 5737 addresses,
       still **deferred to a later release**, and **not yet confirmed by
       Rob** (2026-11-30). Not built in v0.5.0; do not treat the working
       answer as his decision.
-- [ ] S1. **Sovereign stops refusing setup and model downloads (decision,
+- [x] S1. **Sovereign stops refusing setup and model downloads (decision,
       Rob, 2026-11-30, "The setup should not block things.").** Today the
       code on this branch refuses them under sovereign as under off-grid:
       `server/downloads.py` (`request`, the `egress_guard.is_armed()`

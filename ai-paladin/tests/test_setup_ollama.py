@@ -153,17 +153,18 @@ class InstallTests(unittest.TestCase):
             {"defaults": {"lock_mode": "slow"}, "modes": modes}))
         self.assertIsNone(setup_cmd.sealed_by_policy({"modes": modes}))
 
-    def test_v050_postures_both_download_nothing(self):
+    def test_v050_only_off_grid_downloads_nothing(self):
+        # Decision (Rob, 2026-11-30): sovereign does not block setup.
         modes = [{"id": "off-grid", "seal_egress": True},
                  {"id": "sovereign", "block_bigai": True}, {"id": "slow"}]
-        for lock in ("off-grid", "sovereign"):
-            with self.subTest(lock=lock):
-                self.assertEqual(setup_cmd.sealed_by_policy(
-                    {"posture_schema": 2, "defaults": {"lock_mode": lock},
-                     "modes": modes}), lock)
-        self.assertIsNone(setup_cmd.sealed_by_policy(
-            {"posture_schema": 2, "defaults": {"lock_mode": "slow"},
-             "modes": modes}))
+
+        def pinned(lock):
+            return setup_cmd.sealed_by_policy(
+                {"posture_schema": 2, "defaults": {"lock_mode": lock},
+                 "modes": modes})
+        self.assertEqual(pinned("off-grid"), "off-grid")
+        self.assertIsNone(pinned("sovereign"))
+        self.assertIsNone(pinned("slow"))
 
 
 class OllamaServiceTests(unittest.TestCase):

@@ -29,7 +29,7 @@ Endpoints
     POST /api/bots              change a bot, the GPU switch, K/V cache type,
                                 or the model-origin rule
     POST /api/models/pull       download one model, after a confirmation;
-                                refused while off-grid or sovereign is armed
+                                refused while off-grid is armed
     POST /api/workspace         register the editor's project folder as a corpus
     POST /api/edits/result      the editor reports what a person did with a
                                 proposed edit (the router never writes files)

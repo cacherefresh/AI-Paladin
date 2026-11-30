@@ -37,6 +37,13 @@ release branch bumps it.
   filter, lower limits), never widen it. A widening or unknown key stops the
   router from starting. Gitignored and never packaged; a placeholder-only
   example ships as `router/policy.local.example.yaml`.
+- **Sovereign no longer refuses `ai-paladin setup` or a model download.**
+  Each still needs its own confirmation and is audited; only off-grid
+  (armed or pinned) refuses. With sovereign armed, the Ollama archive is
+  fetched by the router, so the egress guard still applies
+  `internet_access.allow_domains` to it; the guard is not widened, and
+  setup says when it will refuse. The hook still refuses an AI agent
+  running `ai-paladin setup` or `ollama pull`.
 - The dashboard, the VS Code status bar and `ai-paladin --where` show the
   five postures in order. The offline-install heading in the docs is now
   "Offline machines".
@@ -45,8 +52,7 @@ release branch bumps it.
 
 - The invariant: a protected-term match runs on-prem in every posture.
 - The guard is process-level in both scopes, not a host firewall.
-- Model downloads and `ai-paladin setup` stay refused under both off-grid
-  and sovereign.
+- Model downloads and `ai-paladin setup` stay refused under off-grid.
 
 ## 0.4.0 - 2026-11-29
 
