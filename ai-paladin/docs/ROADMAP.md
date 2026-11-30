@@ -2009,6 +2009,14 @@ work in temporary folders.
       status bar, the diff and Accept in the editor calling the router,
       the scratch toggle. The extension still has no command that changes
       the posture.
+- [ ] 13a. **Suggest fixable applies project fixes (decision, Rob,
+      2026-11-30).** In v0.5.0 the Suggest fixable button (section 10,
+      "Scan depth") prepares every dependency fix as reviewed edits and
+      applies nothing. From v0.7.0 it applies the project fixes itself,
+      through `apply.py`, **after** preparing them and **after a
+      confirmation dialog** that lists each file and each version change.
+      Inside the writable directories only; undoable; system packages
+      still get a command to copy.
 - [ ] 14. A bench for the loop (`bench/`): a small set of change requests
       on a sample project, scored by whether the result is right, per
       model. Reported as measured, on one machine.
