@@ -852,7 +852,11 @@
 
 <script>
 const $ = s => document.querySelector(s);
-const esc = s => (s||"").replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+/* Quotes are escaped too: package names, versions and record links come
+   from outside (an agent's command, a public database) and are written
+   into attributes as well as text. */
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g,
+  c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const bytes = n => n < 1024 ? n + " B" : (n/1024).toFixed(1) + " KB";
 const SEVC = {info:"#38bdf8", low:"#38bdf8", medium:"#f59e0b",
               high:"#f97316", critical:"#ef4444", warning:"#f59e0b"};
@@ -2098,7 +2102,7 @@ async function pollVulns(once){
 }
 
 function renderPackageLog(p){
-  $("#vLogTag").textContent = p.file.exists ? p.file.path : "no file yet";
+  $("#vLogTag").textContent = p.file.exists ? "the " + p.records.length + " most recent lines" : "no file yet";
   $("#vLogCovers").textContent = p.covers + (p.awaiting_version
     ? " " + p.awaiting_version + " install(s) are waiting for their version to be read back from disk." : "");
   $("#vLog").innerHTML = p.records.length ? p.records.map(r => {

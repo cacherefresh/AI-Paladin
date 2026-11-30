@@ -8,10 +8,12 @@ Document-set changes (pitch deck, configuration manual) are in
 `CHANGES.md` under each set in
 `ai-paladin/HUMAN_C_SUITE_DOCUMENTATION/`.
 
-## 0.5.0 - unreleased
+## 0.5.0 - 2026-11-30
 
-Built on `feature/v0.5.0-off-grid-posture`. `VERSION` is still 0.4.0; the
-release branch bumps it.
+Five postures, a package log, and a vulnerability scan that reports and
+does not block. Built on `feature/v0.5.0` (the postures first, on
+`feature/v0.5.0-off-grid-posture`); not yet released. `VERSION` is 0.5.0.
+The configuration manual is incremented to v0.5.0 (26 pages).
 
 **Changes a v0.4 user will notice**
 

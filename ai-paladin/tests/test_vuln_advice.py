@@ -272,6 +272,12 @@ class DashboardTests(unittest.TestCase):
         for m in re.finditer(r'target="_blank"[^>]*', self.html):
             self.assertIn('rel="noopener noreferrer"', m.group(0))
 
+    def test_outside_text_cannot_leave_an_attribute(self):
+        # package names come from an agent's command, links from a public
+        # database; both are written into attributes
+        self.assertIn("""replace(/[&<>"']/g""", self.html)
+        self.assertIn("'\"':'&quot;'", self.html)
+
     def test_the_side_bar_shows_the_chip_only(self):
         self.assertIn('if(EMBED){ $("#vulBtn").style.display = "none"; }',
                       self.html)

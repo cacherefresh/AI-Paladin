@@ -14,14 +14,21 @@ router says, and applies an edit to a file only when you accept it.
 |---|---|
 | Side bar (the shield icon) | The AI-Paladin chat. Settings and Metrics are folded away until you open them. |
 | Editor | A diff for each change the on-prem model proposes, with **Accept** and **Reject**. |
-| Status bar | The router's posture: `SEALED`, the mode name, `guard unverified`, or not running. |
+| Status bar | The router's posture (`OFF-GRID`, `SOVEREIGN`, the mode name, `guard unverified`, or not running) and, beside it, the highest known vulnerability scores, project then system. |
 
 ```
- 🛡 AI-Paladin: SEALED        ← perimeter armed, loopback only
- 🛡 AI-Paladin: slow          ← egress available
+ 🛡 AI-Paladin: OFF-GRID      ← perimeter armed, loopback only
+ 🛡 AI-Paladin: SOVEREIGN     ← BIG-AI blocked, web by allowlist
+ 🛡 AI-Paladin: slow  CVE 9.8 critical · system 7.5 high
  ⚠ AI-Paladin: guard unverified
  ⊘ AI-Paladin                 ← router not running
 ```
+
+The scores come from the router's vulnerability scan, which logs and
+reports and does not block an install. The extension only shows them: it
+does not scan, and it has no command that changes the scan's settings. In
+the side bar the chat shows the same chip; the full Vulnerabilities list
+is in the browser console.
 
 ## Starting here
 

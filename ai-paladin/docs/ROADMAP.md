@@ -930,8 +930,11 @@ v0.6.0 do not foreclose it.
 
 ## 10. Package log and vulnerability panel
 
-**Planned, not built (requested by Rob, 2026-11-29). Two releases:
-v0.5.0 logs and scans; v0.6.0 adds blocking.** Nothing below exists yet.
+**v0.5.0 is built (2026-11-30): it logs and scans, and blocks nothing.
+v0.6.0, which adds blocking, is planned, not built.** Requested by Rob,
+2026-11-29. In this section, everything marked v0.6.0, and the install
+guard, does not exist yet. What was built differently from the plan is
+noted on its todo line below.
 
 **Part of v0.5.0 (decision, Rob, 2026-11-30).** The plan from
 `feature/package-log-and-cve-panel` is merged into
@@ -1336,8 +1339,11 @@ are text. Nothing is run. Labelled as advice.
 
 ### Todo list - v0.5.0: log, scan, show
 
-Built on `feature/v0.5.0-off-grid-posture` (PR #26, base `development`,
-label `v0.5.0 release target`). Each step is one commit with its tests.
+Built on `feature/v0.5.0` (base `development`, label `v0.5.0 release
+target`), as feature branches merged into it: `-sovereign-allows-setup`
+(S1), `-package-log` (1 to 5), `-cve-scan` (6 to 9), `-system-packages`
+(13a to 13c), `-vulnerabilities-panel` (10 to 13, 13e, 13f) and
+`-docs-version` (14, 15).
 Steps marked **(gate)** change a gate file or the hook and need Rob's
 review. Nothing in this list blocks an install.
 
@@ -1477,16 +1483,25 @@ tests, docs or commit messages: placeholders only (RFC 5737 addresses,
       the two-part top-bar chip.
 - [x] 13f. Suggest hardening for system packages: the administrator's
       command as text with Copy; reboot and subscription notes.
-- [ ] 14. Docs: README (including the required note on what the scan
+- [x] 14. Docs: README (including the required note on what the scan
       sends, that it sends nothing in the off-grid posture, and nothing in
       sovereign unless `api.osv.dev` is allowed), AGENTS.md (what the log covers and does not; scan
       is egress; advice is advice), manual slides, CHANGELOG, HANDOFF.
       The docs say that v0.5.0 logs vulnerable installs and does not
       block them.
-- [ ] 15. Live check on a project with a known-vulnerable pinned
+- [x] 15. Live check on a project with a known-vulnerable pinned
       dependency: the chip shows it, the install is logged with its score
       and not blocked, the upgrade edit clears it, the chip drops to the
-      next one. Version 0.5.0.
+      next one. Version 0.5.0. Done 2026-11-30 as a script against the
+      live database, with two public package names in a throwaway project
+      and the own-environment and system scopes off: `CVE 9.8 critical`,
+      then `CVE 7.5 high` after the worst package was moved to its fixed
+      version; a pinned version the shipped allowlist permits came back
+      "known, medium" with `would_block_at: [none, low]`. It also showed
+      that the database holds two records for many flaws, which are now
+      merged into one finding. Not done live: the same in a browser, the
+      on-prem model's advice, the reviewed edit in VS Code, and a real
+      system scan. Those are in `HANDOFF.md`, item (j).
 
 ### Todo list - v0.6.0: the install guard
 
