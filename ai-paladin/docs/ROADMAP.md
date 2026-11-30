@@ -912,9 +912,554 @@ v0.6.0 do not foreclose it.
 
 ---
 
+## 10. Package log and vulnerability panel
+
+**Planned, not built (requested by Rob, 2026-11-29). Two releases, after
+v0.4.0 is merged: v0.5.0 logs and scans; v0.6.0 adds blocking.** Branch
+`feature/package-log-and-cve-panel` carries this plan only. Nothing below
+exists yet.
+
+### Split across two releases
+
+Decision (Rob, 2026-11-29): in v0.5.0 the hook **only logs** installs; it
+does not block them. Blocking - the install guard - is planned for v0.6.0,
+built to the guidance already given for it.
+
+| | v0.5.0 | v0.6.0 |
+|---|---|---|
+| Package log (`packages.jsonl`) | yes | |
+| Scan, with a switch per scope; nothing sent when sovereign | yes | |
+| System packages logged and scanned | yes | |
+| Top-bar chip, Vulnerabilities panel, links | yes | |
+| Explore solutions, Suggest hardening | yes | |
+| An AI agent's install of a known-vulnerable version | **logged with its score; a warning notification at high or critical; never blocked** | blocked by default |
+| Install guard: block / log-only toggle (default block), maximum-level drop-down, red / blue borders | | yes |
+| System install guard (checks the package manager's simulation first) | | yes |
+| A reviewed edit adding a known-vulnerable dependency | shown, with a warning on the diff | refused in block mode |
+
+Why this order: v0.5.0 produces the data (what gets installed, what is
+known about it, how often a block would have fired) on real work before
+v0.6.0 starts refusing things. The v0.5.0 log records, for each install,
+whether the v0.6.0 guard *would* have blocked it at each level, so the
+default level for v0.6.0 can be chosen from evidence.
+
+Wherever v0.5.0 describes this, it must say so: **v0.5.0 does not stop a
+vulnerable install; it records it and tells you.**
+
+### What it is for
+
+Two questions a team should be able to answer from the dashboard:
+
+1. *Which packages came onto this machine through AI work?*
+2. *How exposed are we right now, and what do we do about the worst one?*
+
+### What it will and will not cover
+
+Stated first, because this feature is easy to overstate:
+
+- **The package log records what AI-Paladin can see**: package-install
+  commands a Claude Code agent asks to run (through the hook), dependency
+  changes the on-prem model proposes as reviewed edits, and AI-Paladin's own
+  downloads (Ollama, models). It does **not** see a person typing `pip
+  install` in a terminal, a package a program fetches for itself, or
+  anything done on another machine.
+- **A logged command is a request, not proof of what was installed.** The
+  hook sees `pip install requests`; it does not see which version or which
+  extra packages the package manager chose. Resolved versions come from
+  reading lockfiles and the environment afterwards (step 3 below).
+- **The vulnerability scan reports what a public database knows** about the
+  package versions it is given. No match means "no known vulnerability on
+  record", not "safe". It does not find flaws in your own code.
+- **Scanning sends package names and versions to an outside service**
+  (OSV.dev) unless an offline database is used. That is egress, so it is
+  refused in the sovereign posture, and names matching a protected keyword
+  are never sent.
+- **In v0.5.0 nothing is blocked.** An install of a known-vulnerable
+  version is logged and raises a warning; it still happens.
+- **From v0.6.0 the install guard blocks on the route AI-Paladin controls,
+  and only there.** It refuses an AI agent's install command, or an on-prem edit
+  that adds a dependency, when the named version has a known vulnerability
+  above the allowed level. It does not stop a person in a terminal, and it
+  rides on the hook, which is a guardrail and not a security boundary
+  (section 9). A command with no version pinned cannot be judged before it
+  runs; see "Install guard" below.
+- **"Suggest hardening" is advice from the on-prem model.** It proposes; a
+  person reviews and applies. It never installs, upgrades or removes
+  anything itself.
+
+### Design
+
+**Package log.** A new append-only file, `packages.jsonl`, in the log
+folder beside `events.jsonl`. One line per package event:
+
+    {"ts": "...", "source": "big-ai" | "on-prem" | "setup",
+     "via": "hook:Bash" | "edit:requirements.txt" | "setup:ollama",
+     "ecosystem": "PyPI" | "npm" | "crates.io" | "Go" | "apt" | ...,
+     "name": "requests", "version": "2.32.3" | null,
+     "resolved": true | false, "command": "pip install requests",
+     "task_id": "...", "outcome": "asked" | "allowed" | "blocked" | "accepted"}
+
+Where the lines come from:
+
+| Source | How it is seen | Limit |
+|---|---|---|
+| BIG-AI (a Claude Code agent) | The PreToolUse hook already reads every Bash command. A parser recognises `pip`, `pipx`, `uv`, `poetry`, `npm`, `pnpm`, `yarn`, `cargo`, `go get`, `gem`, `apt`, `dnf`, `brew`. | Request only; no resolved version. Advisory, like the rest of the hook (section 9). |
+| On-prem bot | It cannot run commands. A reviewed edit that touches a manifest or lockfile (`requirements.txt`, `pyproject.toml`, `package.json`, `Cargo.toml`, `go.mod`, ...) is diffed for added or changed dependencies; logged when proposed and again when accepted. | Only edits made through AI-Paladin. |
+| Setup | Ollama, models and the router package itself, already confirmed and audited. | |
+
+**Vulnerability scan.** `server/vulns.py` asks OSV.dev (`/v1/querybatch`,
+no key needed) about each distinct (ecosystem, name, version), and stores
+the answer in `vulns.json` in the log folder. It runs when the router
+starts, when the package list changes, and on a **Scan now** button; never
+more than once an hour by itself. Not a live feed.
+
+What is scanned. Each scope is its own switch under
+`vulnerability_scan.scopes`, on the dashboard beside the main scan toggle,
+and all are on by default (decision, Rob, 2026-11-29):
+
+| Scope | Setting | Default |
+|---|---|---|
+| Packages in the package log that have a resolved version | `package_log` | on |
+| Manifests and lockfiles in the registered project folder | `project` | on |
+| AI-Paladin's own Python environment, and the installed Ollama version | `own_environment` | on |
+| System packages (below) | `system_packages.scan` | on |
+
+A scope that is switched off is not read and nothing about it is sent.
+Switching a scope off is audited; it reduces what is known rather than
+what is protected, so it needs no confirmation, but the panel and the
+start-up report say which scopes are off.
+
+**Nothing leaves in the sovereign posture (decision, Rob, 2026-11-29).**
+When the sovereign posture is armed or pinned, the vulnerability scan
+sends nothing to anyone: no package names, no versions, no query of any
+kind, for every scope. This is checked in code before a query is built,
+and the egress guard would refuse the connection in any case. In that
+posture:
+
+- the panel shows the last results it has, with their date, and says
+  "sovereign: not refreshed";
+- the top-bar chip shows the last known score marked as stale, or
+  `CVE not scanned` if there has never been a scan;
+- the install guard answers from what is already stored and never looks
+  anything up (what it does with a version it has no record for is
+  question 9);
+- "Explore solutions" and "Suggest hardening" still work, from stored
+  records and the on-prem model, which is on this machine.
+
+The scope of that promise, to be stated wherever it is described: it
+covers what AI-Paladin's router sends. An AI agent's own `pip install` or
+`apt install` reaches the internet from outside the router's process; in
+the sovereign posture that is the host firewall's job (section 5).
+
+A team that never wants names sent, in any posture, switches the scan off
+(`vulnerability_scan.enabled: false`, lockable in `policy.yaml`). The
+offline database (question 4) is how such a node would still get results.
+
+**README note (required, lands with the feature in todo step 14).** The
+README section on the scan must carry this, in these or equivalent words:
+
+> **What the vulnerability scan sends, and when it sends nothing.** To
+> look up known vulnerabilities, AI-Paladin sends package names, versions
+> and the ecosystem or distribution release to OSV.dev. It sends nothing
+> else: no file contents, no paths, no project name, and no package whose
+> name matches a protected keyword. It is on by default and each scope
+> (package log, project folder, AI-Paladin's own environment, system
+> packages) has its own switch. **In the sovereign posture it sends
+> nothing to anyone**, and shows the last results it has, marked as not
+> refreshed. To never send anything, switch the scan off in Settings or
+> set `vulnerability_scan.enabled: false` in `policy.yaml`.
+
+**The switch.** `vulnerability_scan` in `router/policy.yaml`: `enabled:
+true` by default, `source: osv`, `lock: false`. A dashboard toggle changes
+it for this machine. It is not a protection gate (switching it off loses
+information, it does not let data out), so no confirmation; the change is
+audited. Sealed posture: no query is sent, the panel shows the last result
+with its date and says why it is not fresh.
+
+**Install guard - v0.6.0 (decision, Rob, 2026-11-29: a toggle, default
+block; not in v0.5.0, which logs only).**
+Two settings under `vulnerability_scan.install_guard` in
+`router/policy.yaml`, both on the dashboard:
+
+| Setting | Values | Default |
+|---|---|---|
+| `mode` | `block` or `log-only` | `block` |
+| `max_allowed` | the highest severity an install may carry and still go ahead: `none`, `low`, `medium`, `high`, `critical` | to be confirmed (question 8) |
+
+How it decides, for each package in an install command or a proposed
+dependency change:
+
+1. The package and its outcome are always written to `packages.jsonl`,
+   whatever the mode.
+2. The hook asks the router (loopback) what is known about that name and
+   version. The router answers from `vulns.json`, querying OSV.dev for a
+   version it has not seen (short timeout; no query when sealed).
+3. The highest score found is compared with `max_allowed`. At or below it:
+   allowed, logged with the score. Above it: in `block` mode the command
+   is refused with the CVE, the score and the fixed version in the reason;
+   in `log-only` mode it goes ahead and is logged as `over-limit`, with a
+   warning notification.
+
+So `max_allowed: medium` lets through anything scoring up to 6.9 (still
+logged) and blocks 7.0 and above. `none` blocks any version with a known
+vulnerability. `critical` blocks nothing, and is treated as a weakening
+like `log-only`.
+
+What it cannot judge beforehand, said plainly in the panel:
+
+- **No version pinned** (`pip install requests`): the version is chosen by
+  the package manager at run time. The command is allowed and logged as
+  `unresolved`; once the resolved version is read back (todo step 3) it is
+  scanned, and an over-limit result raises a critical notification and
+  appears in the panel. It is already installed by then.
+- **Packages pulled in by other packages**: same, found after the fact.
+- **No answer** (sealed, offline, the router not running, a timeout):
+  question 9 below.
+
+Changing `mode` to `log-only`, or raising `max_allowed`, reduces
+protection: it needs the server-issued confirmation, is audited, and is
+reported at start-up as WEAKENED, like switching off the model-origin
+rule. `lock: true` in `policy.yaml` removes the dashboard controls.
+Tightening needs no confirmation.
+
+**Colours of the controls.** One legend across the dashboard, and each
+colour always comes with words, never alone:
+
+| Colour | Means | Used for |
+|---|---|---|
+| Green | active, working | a scan that ran, a bot that is running |
+| Blue | protected, the shield | the guard toggle when it is on (`block`): blue border, "Blocking" |
+| Red | vulnerable | the guard toggle when it is off (`log-only`): red border, "Log only - installs are not blocked" |
+
+The `max_allowed` drop-down colours each choice by what it lets in, worst
+first: `critical` red, `high` orange, `medium` amber, `low` yellow, `none`
+blue (nothing known is allowed: the most protected). The closed drop-down
+takes the border colour of the selected level, and the score bands in the
+panel and on the top-bar chip use the same red / orange / amber / yellow.
+
+**System packages (decision, Rob, 2026-11-29: the same treatment, with
+their own controls).** Packages installed by the operating system's
+package manager are logged, scanned and guarded like project packages, as
+a separate scope with separate settings, because they behave differently:
+there are thousands of them, most were not installed by AI, and fixing one
+takes an administrator.
+
+Settings, under `vulnerability_scan.system_packages` in
+`router/policy.yaml`, each with a dashboard control:
+
+| Setting | Values | Default |
+|---|---|---|
+| `log` | on / off: write system-package installs an AI agent asks for to `packages.jsonl` | on |
+| `scan` | on / off: scan the system packages installed on this machine | on |
+| `install_guard.mode` (v0.6.0) | `block` or `log-only` | `block` |
+| `install_guard.max_allowed` (v0.6.0) | `none`, `low`, `medium`, `high`, `critical` | the same default as the project guard |
+| `fixable_only` | on / off: count a finding only when the distribution has published a fixed version | on (decided) |
+| `lock` | removes the dashboard controls | off |
+
+The toggle and the drop-down look and behave like the project guard's:
+blue border and "Blocking" when on, red border and "Log only" when off,
+levels coloured red, orange, amber, yellow, blue. Switching to `log-only`,
+raising `max_allowed`, or switching `scan` off is a weakening: confirmed,
+audited, reported WEAKENED at start-up.
+
+What is read, and how, without sudo:
+
+| Family | Installed packages | What an install would bring in |
+|---|---|---|
+| Debian, Ubuntu | `dpkg-query` | `apt-get -s install ...` (a simulation: lists every package and version, dependencies included) |
+| Fedora, RHEL, Rocky, Alma | `rpm -qa` | `dnf install --assumeno ...` |
+| openSUSE | `rpm -qa` | `zypper --non-interactive install --dry-run ...` |
+| Alpine | `apk info -v` | `apk add --simulate ...` |
+| Arch | `pacman -Q` | `pacman -S --print ...` |
+
+The release (for example Ubuntu 24.04) comes from `/etc/os-release`, and
+is part of the query, since a version that is vulnerable in one release is
+patched in another.
+
+**System install guard - v0.6.0.** A system package manager can say in advance
+exactly what it would install, which a language package manager often
+cannot. So for `apt install`, `dnf install` and the like, the guard runs
+the simulation, checks every package and version in the result (the one
+asked for and everything it pulls in), and decides before anything is
+installed. Over the limit in `block` mode: refused, naming the package,
+the CVE, the score and the fixed version if there is one. All of it is
+logged either way.
+
+AI-Paladin runs the simulation and the read-only queries only. It never
+runs sudo, and never installs, upgrades or removes a system package.
+
+**Scanning the installed system.** At start, at most once a day by
+itself, and on **Scan now**. A typical desktop has two to three thousand
+packages; they are sent in batches. Results are kept apart from project
+findings in `vulns.json`.
+
+**In the panel and the top bar.** The Vulnerabilities panel has two
+groups, **Project and AI-installed** and **System**, each sorted worst
+first, each with its own count. The top-bar chip shows both, so a
+long-standing system finding cannot hide a new project one:
+`CVE 9.1 critical · system 7.8 high` (decided).
+
+**Ratings.** A distribution often rates a CVE itself (Ubuntu's priority:
+negligible, low, medium, high, critical) and not every record has a CVSS
+score. The score is used where the record has one; otherwise the
+distribution's rating is mapped to the same band and labelled "distro
+rating". Nothing is guessed.
+
+**Explore solutions and Suggest hardening for a system package.** The
+explanation is the same dialog. The hardening suggestion is a command for
+an administrator, shown as text with a Copy button, for example
+`sudo apt install --only-upgrade openssl`, plus where it applies a note
+that the fix needs a reboot or a subscription (Ubuntu Pro / ESM).
+AI-Paladin does not run it.
+
+Limits, stated in the panel:
+
+- **Coverage depends on the distribution.** OSV.dev carries Debian,
+  Ubuntu, Alpine, Rocky, AlmaLinux, Red Hat and SUSE records. On a
+  distribution it does not cover (Fedora and Arch at the time of writing;
+  to be re-checked when built), system packages are logged and the panel
+  says "not scanned on this distribution". The guard then follows the
+  "no answer" rule (question 9).
+- **Snap, Flatpak and AppImage** are logged when an agent asks for them,
+  and not scanned.
+- **Software installed by hand** (a tarball, `make install`, a vendor
+  script) is invisible to the package manager and so to this scan.
+- **The kernel that is running** may be older than the one installed; the
+  panel says so when they differ.
+- **It reports the package version**, not whether the vulnerable feature
+  is in use or reachable.
+
+**Severity.** Each finding carries its CVSS base score (0.0 to 10.0) and
+band (low / medium / high / critical) from the database record. Where a
+record has no score, it is shown as "unscored", sorted after scored ones,
+and never guessed.
+
+**Top bar.** A chip beside the posture chip: `CVE 9.1 critical`, the
+highest score among open findings; `CVE none known` when there are none;
+`CVE not scanned` when the scan is off or has never run. Colour plus text,
+never colour alone.
+
+**"Addressed".** A finding stops counting when either:
+
+- a rescan no longer matches (the package was upgraded or removed), or
+- a person marks it *accepted* or *not applicable* with a written reason.
+  That is audited, shown in the panel with who and why, counted on the chip
+  (`CVE 6.5 medium, 1 accepted`), and reported at start-up like other
+  reductions in protection.
+
+So with scores 3, 6, 5, 6, 9: fix the 9 and the chip shows 6.
+
+**The panel.** A third fold-away menu, **Vulnerabilities**, beside Settings
+and Metrics: findings sorted worst first, each with the package, the
+version found, the fixed version if one exists, where it was seen (which
+log line or file), and a link to the CVE record (osv.dev, with the NVD and
+GitHub advisory links the record carries). Also the path of
+`packages.jsonl` and `vulns.json`, the time of the last scan, and the
+**Scan now** button.
+
+**Explore solutions.** Opens a dialog for the highest open finding (and any
+others at the same score): what the flaw is, which versions are affected,
+what fixes it, taken from the database record word for word and labelled
+as such. Below it, optionally, a plain-language explanation from the
+on-prem model, labelled as the model's reading. On-prem only: the
+dependency list is not sent to BIG-AI.
+
+**Suggest hardening.** Asks the on-prem model for a way to close the
+finding, given the record and the manifest. Where the record names a fixed
+version, the suggestion includes the exact manifest change as a **reviewed
+edit** (the v0.4.0 flow: a diff, Accept or Reject). Other suggestions
+(a configuration change, removing the dependency, a compensating control)
+are text. Nothing is run. Labelled as advice.
+
+### Todo list - v0.5.0: log, scan, show
+
+Each step is one commit with its tests. Steps marked **(gate)** change a
+gate file or the hook and need Rob's review. Nothing in this list blocks
+an install.
+
+- [ ] 0. **Before any code: ask Rob the tabled v0.5.0 question again**
+      (question 4, the offline database; see the end of this section).
+      Rob tabled it on 2026-11-29 to finish v0.4.0 first. Do not treat the
+      working answer as his decision.
+- [ ] 1. `bus/packages.py`: the `packages.jsonl` writer and reader, the
+      record format above, log rotation in line with the other logs.
+      `/api/metrics` lists the file.
+- [ ] 2. **(gate)** Package-command parser (`security/package_commands.py`)
+      and its call from the hook: recognise install commands for the
+      package managers listed above, log each package as `asked` plus the
+      hook's verdict. The hook's decisions do not change. Fixtures for
+      every manager, including several packages per command, version pins,
+      `-r requirements.txt`, and commands inside `bash -c`.
+- [ ] 3. Resolved versions: after an allowed install, read the lockfile or
+      environment the command names (`pip freeze`-style metadata,
+      `package-lock.json`, `Cargo.lock`) and write `resolved` lines. Needs
+      a PostToolUse hook entry, which the installer does not add today.
+      **(gate)**
+- [ ] 4. Manifest diffing in `nodes/edits.py`: dependency changes in a
+      proposed edit are logged at proposal and at acceptance.
+- [ ] 5. Setup downloads (Ollama, models) written to the package log as
+      well as the audit log.
+- [ ] 6. **(gate)** `vulnerability_scan` in `router/policy.yaml` and the
+      notification topic `vulns`; the per-machine override in
+      `local_models.yaml` or its own settings file.
+- [ ] 7. `server/vulns.py`: inventory (log, project manifests, own
+      environment), the OSV batch query, `vulns.json`, the hourly limit,
+      refusal when sealed, protected-keyword names withheld, CVSS score and
+      band, "unscored". Tests stand in for the network.
+- [ ] 7a. Scope switches (`scopes.package_log`, `scopes.project`,
+      `scopes.own_environment`): an off scope is not read and not sent;
+      the panel and start-up report list which are off. A test that, with
+      the sovereign posture armed, no query is built for any scope and the
+      stored results are served marked stale.
+- [ ] 8. Accepting a finding: `POST /api/vulns/accept` with a reason,
+      audited, reported at start-up; undo.
+- [ ] 8a. **(gate)** Log-only check in the hook: for each package in an
+      install command, ask the router what is known about that version and
+      write the highest score to `packages.jsonl`, with `would_block_at`
+      (the lowest `max_allowed` level at which the v0.6.0 guard would have
+      refused it). A warning notification at high or critical. **The
+      hook's allow / refuse decision does not change in v0.5.0.** A test
+      that a known-critical pinned install is allowed and logged.
+- [ ] 8c. High or critical versions found after the fact (unpinned
+      installs, packages pulled in by others, once the resolved version is
+      read back): a critical notification and a marked row in the panel.
+- [ ] 9. API: `GET /api/vulns`, `POST /api/vulns/scan`,
+      `GET /api/packages`.
+- [ ] 10. Dashboard: the top-bar chip; the Vulnerabilities fold-away panel
+      with links; the scan toggle and the per-scope switches in Settings; state remembered like the
+      other two menus. VS Code side bar: the chip only.
+- [ ] 11. **Explore solutions** dialog: the record, then the optional
+      on-prem explanation.
+- [ ] 12. **Suggest hardening**: the on-prem prompt, the reviewed edit for
+      a fixed version, text for anything else.
+- [ ] 13. Status-bar item in the extension shows the highest score beside
+      the posture.
+- [ ] 13a. **(gate)** `system_packages` settings in `policy.yaml` for
+      v0.5.0: `log`, `scan`, `fixable_only`, `lock`, and their per-machine
+      overrides. (The guard settings come in v0.6.0.)
+- [ ] 13b. `server/syspkgs.py`: the distribution and release from
+      `/etc/os-release`; the installed-package reader for each family
+      (injectable, like `hwprobe.System`, so tests need no real package
+      manager); source-package names for Debian and Ubuntu.
+- [ ] 13c. System scan: batched OSV queries by release, the once-a-day
+      limit, `fixable_only`, the distribution-rating mapping, the
+      "not scanned on this distribution" state, the running-kernel note.
+- [ ] 13e. Dashboard: the System group in the panel, its scan switch, and
+      the two-part top-bar chip.
+- [ ] 13f. Suggest hardening for system packages: the administrator's
+      command as text with Copy; reboot and subscription notes.
+- [ ] 14. Docs: README (including the required note on what the scan
+      sends and that it sends nothing in the sovereign posture), AGENTS.md (what the log covers and does not; scan
+      is egress; advice is advice), manual slides, CHANGELOG, HANDOFF.
+      The docs say that v0.5.0 logs vulnerable installs and does not
+      block them.
+- [ ] 15. Live check on a project with a known-vulnerable pinned
+      dependency: the chip shows it, the install is logged with its score
+      and not blocked, the upgrade edit clears it, the chip drops to the
+      next one. Version 0.5.0.
+
+### Todo list - v0.6.0: the install guard
+
+Built on v0.5.0, to the decisions recorded under "Install guard" and
+"System install guard" above: a block / log-only toggle that defaults to
+block, a maximum-level drop-down, blue border when blocking and red when
+not, and the same again for system packages.
+
+- [ ] 0. **Before any code: ask Rob the tabled v0.6.0 questions again**
+      (questions 8, 9 and 10; see the end of this section), bringing the
+      v0.5.0 log's `would_block_at` figures for the default level. Rob
+      tabled them on 2026-11-29. Do not treat the working answers as his
+      decisions.
+- [ ] 1. **(gate)** Install guard: `install_guard` (`mode`,
+      `max_allowed`, `lock`) in `policy.yaml`; `POST /api/vulns/check` on
+      the router; the hook asks it for each package in an install command
+      and refuses over-limit versions in `block` mode; the same check for
+      a dependency added by a reviewed edit (`edits#vulnerable-dependency`).
+      Every decision logged. Tests: each `max_allowed` level against scores
+      on both sides of the line, `log-only`, unpinned, unscored, no answer.
+- [ ] 2. Weakening the guard (to `log-only`, or a higher `max_allowed`)
+      needs the confirmation challenge, is audited, and is reported
+      WEAKENED at start-up; `lock` removes the controls.
+- [ ] 3. **(gate)** System install guard: the parser recognises system
+      package commands (with and without `sudo`); the router runs the
+      package manager's simulation, checks every package in the result,
+      and the hook refuses over-limit installs in `block` mode. Fixtures
+      for each family's simulation output.
+- [ ] 4. **(gate)** System guard settings in `policy.yaml`:
+      `system_packages.install_guard` (`mode`, `max_allowed`), with the
+      same weakening rules.
+- [ ] 5. Dashboard, install guard (project and system, one set of controls each): the block / log-only toggle with a
+      blue border and "Blocking" when on, a red border and "Log only" when
+      off; the `max_allowed` drop-down with its choices coloured red,
+      orange, amber, yellow, blue; the colour legend; every colour paired
+      with text and checked for contrast.
+- [ ] 6. A reviewed edit that adds an over-limit dependency is refused in
+      block mode (`edits#vulnerable-dependency`), and shown with a warning
+      in log-only mode.
+- [ ] 7. Docs, manual slides, CHANGELOG, HANDOFF: what the guard blocks,
+      what it cannot judge beforehand, how to turn it down and what that
+      reports. Version 0.6.0.
+- [ ] 8. Live check: a pinned known-critical install is refused with the
+      CVE and the fixed version in the reason; log-only lets it through
+      and shows the red border; raising the level asks for a confirmation
+      and the start-up report says WEAKENED; a system install whose
+      simulation includes an over-limit package is refused.
+
+### Open questions for Rob
+
+**Tabled (Rob, 2026-11-29).** The undecided questions below (4, and 8 to
+10) are set aside until work on each release begins, so v0.4.0 can be
+finished first. They are to be **asked again at that point**: question 4
+when v0.5.0 starts, questions 8 to 10 when v0.6.0 starts. That is step 0
+of each todo list. The working answers are recommendations to bring to
+that conversation, not decisions.
+
+**For v0.5.0.** All decided except question 4, which is tabled.
+
+1. **What to scan by default. Decided (Rob, 2026-11-29):** all three
+   project scopes - the package log, the registered project folder, and
+   AI-Paladin's own environment - each on by default and each with its
+   own switch. System packages are a fourth scope with its own switch.
+2. **Sending names to OSV.dev. Decided (Rob, 2026-11-29):** on by default,
+   switchable off, and in the sovereign posture nothing is sent anywhere.
+   See "Nothing leaves in the sovereign posture" above.
+3. **Blocking installs. Decided (Rob, 2026-11-29):** log only in v0.5.0;
+   the install guard is v0.6.0.
+4. **Offline database** for sovereign nodes (import an OSV export by
+   hand). **Tabled; re-ask when v0.5.0 starts.** Working answer: a follow-up, not in v0.5.0.
+5. **`fixable_only` for system packages. Decided (Rob, 2026-11-29):** on. Most
+   machines carry dozens of system CVEs the distribution has not fixed or
+   has judged minor; counting them would leave the chip red with nothing
+   the team can do. Off shows everything.
+6. **The top-bar chip with two scopes. Decided (Rob, 2026-11-29):** both
+   (`CVE 9.1 critical · system 7.8 high`).
+7. **Sending the whole system package list to OSV.dev. Decided (Rob,
+   2026-11-29):** on by default as with project packages, refused when sealed, with its
+   own switch so a team can scan projects but not the system.
+
+**For v0.6.0 (the install guard).** Decided: a toggle, default block, a
+maximum-level drop-down, the colour rules, and the same for system
+packages. The rest are **tabled; re-ask when v0.6.0 starts**, with what
+the v0.5.0 log shows:
+
+8. **The default for `max_allowed`.** Working answer: `medium` (blocks
+   high and critical, 7.0 and up). `high` blocks only critical and
+   interrupts less; `none` blocks any known vulnerability and will stop a
+   lot of ordinary installs.
+9. **When the guard cannot get an answer** (sealed, offline, router not
+   running, a timeout), in `block` mode. Working answer: allow and log as
+   `not checked` with a warning, with a setting (`on_unknown: block`) for
+   teams that want it strict. Refusing by default would stop every install
+   whenever OSV.dev is slow.
+10. **Unscored findings** (a record with no CVSS score). Working answer:
+    over the limit unless `max_allowed` is `critical`, since an unscored
+    record is still a known vulnerability.
+
+---
+
 ## Scope note
 
-Sections 1–4 and 6–9 are **roadmap, not product**, and section 5 is half of each: the off-grid posture ships and is enforced; the LAN-scoped ring inside it does not. Section 7 is the one item here that produces evidence rather than capability, and it is the only one that can start today. They do appear in the investor deck,
+Sections 1–4 and 6–10 are **roadmap, not product**, and section 5 is half of each: the off-grid posture ships and is enforced; the LAN-scoped ring inside it does not. Section 7 is the one item here that produces evidence rather than capability, and it is the only one that can start today. They do appear in the investor deck,
 but only as a clearly-badged *Future endeavour* block placed **after** "The
 honest inventory" — never interleaved with the proof slides.
 
