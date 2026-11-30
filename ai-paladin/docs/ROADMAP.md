@@ -280,13 +280,15 @@ a control.
 
 ## 5. The perimeter widens to the LAN — never to the internet
 
-**Partly built.** The `sovereign` posture ships today and is enforced by
-`ai_paladin/security/egress_guard.py`. What is roadmap is the *shape* of the ring, not
-the existence of it.
+**Partly built.** The `off-grid` posture (called `sovereign` until v0.4.0)
+ships today and is enforced by `ai_paladin/security/egress_guard.py`. Since
+v0.5.0 the same guard also has an allowlist scope, used by the new
+`sovereign` posture (see "Postures and the trusted network" below). What is
+roadmap is the *shape* of the ring, not the existence of it.
 
 ### What ships
 
-A fourth posture that does not route around risk but removes the capability.
+A posture that does not route around risk but removes the capability.
 While it is armed, every non-loopback destination is refused before the
 `connect()` syscall — DNS included, because resolving a name is itself a
 packet leaving. The three other modes decide *where* work goes; this one
@@ -308,8 +310,8 @@ Production containment is a host firewall or a network namespace with no
 default route. The guard is what makes the posture **demonstrable and
 fail-closed inside the router**: `arm()` refuses unless a boot self-test has
 proved that it blocks, so a failed guard makes the posture *unavailable*
-rather than *unenforced*. Do not describe it as an air gap, in a deck or
-anywhere else.
+rather than *unenforced*. Do not describe it as physical network isolation,
+in a deck or anywhere else.
 
 ### The ring that has to come next
 
@@ -499,10 +501,11 @@ it a memory of its own prior engagements makes the escalated tier genuinely
 more useful **without widening what it is allowed to know** — because its
 memory contains only what it was already told.
 
-### Interaction with the sovereign posture
+### Interaction with the off-grid and sovereign postures
 
-Under `sovereign` the external store goes inert on its own: nothing can read it
-because nothing can reach the contractor. No special handling, no separate
+Under `off-grid` or `sovereign` the external store goes inert on its own:
+nothing can read it because nothing can reach the contractor (BIG-AI is
+blocked in both). No special handling, no separate
 sealing step. Meanwhile the internal tier keeps reading it — a sealed on-prem
 model retains everything the contractor ever contributed, and can still use it.
 The perimeter closes; the institutional memory does not.
@@ -787,9 +790,106 @@ limit in the same sentence (`AGENTS.md`).
 
 ---
 
+## Postures and the trusted network (v0.5.0, v0.6.0)
+
+Decided by Rob, 2026-11-30. Placeholder names and addresses only on this
+page (`firewall.example.lan`, `git.example.lan`, `192.0.2.0/24`,
+`198.51.100.0/24`): this repository is public, and nothing here depends on
+a particular firewall product, or on having a firewall at all. It has to
+work for any VS Code user.
+
+### v0.5.0: off-grid and a real sovereign (built)
+
+Built on `feature/v0.5.0-off-grid-posture`. Five postures, most restrictive
+first:
+
+| Posture | BIG-AI | On-device model's internet access | Egress guard |
+|---|---|---|---|
+| `off-grid` | unreachable | forced off | armed process-wide, loopback only, DNS included |
+| `sovereign` | blocked (routing, approval, gateway) | as selected: off, read-only, or read/write (POST, PUT, PATCH), only to hosts on `internet_access.allow_domains`; an empty list allows no host | armed process-wide, loopback plus the listed hosts |
+| `slow` | only if a person escalates one task | as selected | not armed |
+| `fast` | non-protected work | as selected | not armed |
+| `superfast` | minimal slice, after disclosure | as selected | not armed |
+
+- `off-grid` is exactly what `sovereign` did up to v0.4.0. The name says
+  what it is without claiming more than a process-level guard can deliver.
+- `sovereign` is now what the docs always described: no BIG-AI, but the
+  on-device model may still use the web through every existing gate (keyword
+  gate on outbound text, method classes, per-task budget, audit), and only
+  to listed hosts. The list is fixed when the posture is armed and given to
+  the guard, which allows a listed name to be resolved and the addresses it
+  returned to be connected to, nothing else.
+- **Upgrades never loosen.** A policy without `posture_schema: 2` was
+  written for the old meaning, so its `sovereign` is read as `off-grid`
+  (`ai_paladin/router/postures.py`), audited at every boot. The new
+  `sovereign` is only ever an explicit choice.
+- **`policy.local.yaml` narrows, never widens.** One machine's stricter
+  settings, kept out of git. Enforced in code: a key that would widen stops
+  the router from starting.
+
+Honest limit, unchanged: both scopes are process-level. A listed name is
+resolved by the system resolver, so the list bounds which names this
+process reaches, not who answers for them.
+
+### Feature request: named commands on target hosts (noted 2026-11-30)
+
+A tool that runs **fixed, named scripts** on declared target hosts, so an
+agent can ask for "the status report from `git.example.lan`" without being
+given a shell. Design intent:
+
+- **Named, not composed.** Each command is declared in a policy file by a
+  person: a name, a target host, the exact script it runs, and typed
+  parameters with validation. The model picks a name and fills parameters;
+  it never writes a command line. It is not a general shell and must never
+  become one.
+- **Classes like HTTP methods.** Every command is `read` (reports state),
+  `write` (changes state) or `never` (cannot be listed). The posture and
+  the internet-access mode decide which classes are offered, the same way
+  they decide HTTP methods today.
+- **A person confirms every write.** A write runs only after a
+  server-issued confirmation for that one run, as model downloads do today.
+  No "trust this session" switch.
+- **The gates still run.** Parameters pass the keyword gate; output is
+  untrusted input to the model; every run is audited with the actor and the
+  exact command. The declaration file is a protected path an agent cannot
+  edit.
+- **No sudo.** AI-Paladin never runs sudo. A command that needs privileges
+  is a wrapper the host's administrator installs and owns.
+- This conflicts with today's rule in `AGENTS.md` that the model has no way
+  to run commands, so it needs Rob's explicit decision before any code.
+  Placeholder example: `show-rules` (read) and `reload-rules` (write) on
+  `firewall.example.lan`.
+
+### v0.6.0: on-device and on-prem
+
+Two words that stop meaning the same thing:
+
+- **on-device**: an AI running on the developer's own machine, the one
+  running VS Code and the router. Today's "on-prem model" is on-device.
+- **on-prem**: an AI host on the trusted LAN side of the WAN router or
+  firewall, a different machine from the developer's.
+
+What counts as on-prem is a **configurable list of trusted networks**
+(subnets, for example `192.0.2.0/24` and `198.51.100.0/24`), not physical
+location and not "on the same switch". A device in the same building but on
+the WAN side of the router, or on a guest network, is not trusted unless its
+subnet is listed. The list is AI-Paladin's own setting, so it works the same
+with any firewall product, or none.
+
+Every on-prem AI endpoint needs **its own token and/or TLS** before it is
+trusted. Being inside a trusted subnet is necessary, never sufficient.
+Ollama has no authentication by default, so anything that can reach its
+port can use it; an on-prem Ollama is reached through something that adds a
+token or TLS, and AI-Paladin refuses an endpoint configured without either.
+This is the "peer identity, not peer address" point from section 5, made a
+requirement rather than a later hardening. The trusted-network list and the
+endpoint credentials are protected paths an agent cannot edit.
+
+---
+
 ## Scope note
 
-Sections 1–4 and 6–9 are **roadmap, not product**, and section 5 is half of each — the sovereign posture ships and is enforced; the LAN-scoped ring inside it does not. Section 7 is the one item here that produces evidence rather than capability, and it is the only one that can start today. They do appear in the investor deck,
+Sections 1–4 and 6–9 are **roadmap, not product**, and section 5 is half of each: the off-grid posture ships and is enforced; the LAN-scoped ring inside it does not. Section 7 is the one item here that produces evidence rather than capability, and it is the only one that can start today. They do appear in the investor deck,
 but only as a clearly-badged *Future endeavour* block placed **after** "The
 honest inventory" — never interleaved with the proof slides.
 
