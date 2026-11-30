@@ -751,7 +751,12 @@ def log_packages(call: dict, blocked: bool, rule: str = None,
     venv = os.environ.get("VIRTUAL_ENV") or ""
     lines = []                  # (found, name, version, extra fields)
 
-    for f in package_commands.find(command, cwd=cwd):
+    found = package_commands.find(command, cwd=cwd)
+    if any(f["ecosystem"] in package_commands.SYSTEM_ECOSYSTEMS
+           for f in found) and not system_log_on():
+        found = [f for f in found
+                 if f["ecosystem"] not in package_commands.SYSTEM_ECOSYSTEMS]
+    for f in found:
         if f["kind"] == "package":
             lines.append((f, f["name"], f["version"], {"spec": f.get("spec")}))
         elif f["kind"] == "source":
@@ -811,6 +816,33 @@ def log_packages(call: dict, blocked: bool, rule: str = None,
                           "task_id": session})
     packages.add_pending(later)
     return written
+
+
+def system_log_on() -> bool:
+    """vulnerability_scan.system_packages.log: whether system-package
+    installs (apt, dnf, ...) an agent asks for are written to the package
+    log. On unless policy.yaml, or this machine's vulnerability_scan.yaml
+    when the policy does not lock it, says off. Affects the log only."""
+    import yaml
+    from ai_paladin import config_layers, paths
+    errors = (OSError, ValueError, yaml.YAMLError, AttributeError, TypeError)
+    try:
+        scan = config_layers.load_whole("policy.yaml")[0].get(
+            "vulnerability_scan") or {}
+        sp = scan.get("system_packages") or {}
+        on = sp.get("log", True) is not False
+        locked = bool(scan.get("lock") or sp.get("lock"))
+    except errors:
+        return True
+    if locked:
+        return on
+    try:
+        with open(paths.user_config("vulnerability_scan.yaml"), "r",
+                  encoding="utf-8") as fh:
+            mine = (yaml.safe_load(fh) or {}).get("system_packages") or {}
+        return mine["log"] if isinstance(mine.get("log"), bool) else on
+    except errors:
+        return on
 
 
 def _package_log(step: str, fn, *args):

@@ -105,6 +105,27 @@ records it and tells you.**
   more than once an hour. An offline vulnerability database is not in this
   release.
 
+**System packages (new)**
+
+- **Installed system packages are scanned too**, as a separate group with
+  its own score, once a day and on Scan now: Debian, Ubuntu, Alpine, Rocky
+  Linux and AlmaLinux. Any other distribution is reported as "not scanned
+  on this distribution", never as clean.
+- Read-only and no sudo: the dpkg and apk databases are read as files, and
+  RPM through `rpm -qa`. AI-Paladin never installs, upgrades or removes a
+  system package.
+- Settings under `vulnerability_scan.system_packages`: `log` (write system
+  installs an AI agent asks for to the package log), `scan`,
+  `fixable_only` (on: a finding counts only when the distribution has
+  published a fix; the others are listed, not counted) and `lock`.
+  Switching `scan` off from the dashboard takes a confirmation, is audited
+  and is reported WEAKENED at every start.
+- The same rules as the project scan: nothing sent under off-grid, nor
+  under sovereign unless `api.osv.dev` is allowed; protected names never
+  sent. A distribution's own rating is used when a record has no score,
+  labelled "distro rating".
+- The top bar shows both: `CVE 9.1 critical · system 7.8 high`.
+
 **Not changed**
 
 - The invariant: a protected-term match runs on-prem in every posture.

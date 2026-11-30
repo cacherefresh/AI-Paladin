@@ -59,7 +59,7 @@ from ai_paladin.bus import metrics, packages
 from ai_paladin.bus import notifications as bus
 from ai_paladin.router import postures, rules
 from ai_paladin.security import egress_guard, manifests
-from ai_paladin.server import cvss, osv
+from ai_paladin.server import api_guard, cvss, osv, syspkgs
 
 STORE = paths.log_file("vulns.json")
 SETTINGS_FILE = "vulnerability_scan.yaml"
@@ -70,6 +70,9 @@ SCOPE_LABELS = {"package_log": "packages in the package log",
                 "project": "manifests and lockfiles in the project folder",
                 "own_environment": "AI-Paladin's own Python environment and "
                                    "the installed Ollama"}
+SYSTEM_KEYS = ("log", "scan", "fixable_only")
+SYSTEM_AUTO_INTERVAL_S = 24 * 3600   # the system scan: once a day by itself
+SYSTEM_MAX_RECORDS = 1500
 AUTO_INTERVAL_S = 3600            # by itself, never more than once an hour
 MANUAL_INTERVAL_S = 10
 RECHECK_S = 24 * 3600             # ask again about a version after a day
@@ -123,6 +126,12 @@ def _ollama_version():
         return None
 
 
+def _system():
+    dist = syspkgs.distribution()
+    return dist, (syspkgs.installed(dist) if dist["supported"] else [])
+
+
+SYSTEM = _system                  # () -> (distribution, installed packages)
 POLICY = _policy                  # () -> the policy in force
 POSTURE = _start_posture          # () -> the posture id in force now
 PROJECT_ROOT = _workspace_root    # () -> the registered project folder
@@ -178,6 +187,22 @@ def settings(policy: dict = None, override: dict = None) -> dict:
             if s in SCOPES and isinstance(v, bool) and v != out["scopes"][s]:
                 out["scopes"][s], out["from"] = v, "dashboard"
     out["scopes_off"] = [s for s in SCOPES if not out["scopes"][s]]
+    # System packages: their own switches (docs/ROADMAP.md, section 10).
+    sp = section.get("system_packages")
+    sp = sp if isinstance(sp, dict) else {}
+    sys_lock = lock or bool(sp.get("lock"))
+    system = {k: sp.get(k, True) is not False for k in SYSTEM_KEYS}
+    system_policy = dict(system)
+    ovs = ov.get("system_packages") if isinstance(ov, dict) else None
+    if not sys_lock and isinstance(ovs, dict):
+        for k in SYSTEM_KEYS:
+            if isinstance(ovs.get(k), bool):
+                system[k] = ovs[k]
+    system["lock"] = sys_lock
+    system["policy"] = system_policy
+    # Off on this machine while policy.yaml has it on: less is scanned.
+    system["weakened"] = system_policy["scan"] and not system["scan"]
+    out["system"] = system
     return out
 
 
@@ -216,6 +241,34 @@ def set_settings(changes: dict, actor: str) -> dict:
             saved[name] = on
             said.append("scope %s %s" % (name, "on" if on else "off"))
         ov["scopes"] = saved
+    sysch = changes.get("system_packages")
+    if sysch is not None:
+        if not isinstance(sysch, dict):
+            raise ValueError("system_packages must be an object")
+        if before["system"]["lock"]:
+            raise PermissionError("the system package settings are locked "
+                                  "in router/policy.yaml")
+        saved = ov.get("system_packages") if isinstance(
+            ov.get("system_packages"), dict) else {}
+        for name, on in sysch.items():
+            if name not in SYSTEM_KEYS:
+                raise ValueError("unknown system package setting %r (known: "
+                                 "%s)" % (name, ", ".join(SYSTEM_KEYS)))
+            if not isinstance(on, bool):
+                raise ValueError("%s must be true or false" % name)
+            saved[name] = on
+            said.append("system packages %s %s" % (name, "on" if on else "off"))
+        if sysch.get("scan") is False and before["system"]["scan"]:
+            # Fewer findings will be seen: a weakening. It takes a
+            # single-use confirmation the server issued for this change.
+            change = json.dumps({"system_packages": sysch}, sort_keys=True)
+            if not api_guard.CONFIRMATIONS.consume(changes.get("confirm"),
+                                                   change):
+                raise api_guard.ConfirmationRequired(
+                    "switching off the system package scan means known "
+                    "vulnerabilities in installed system packages are no "
+                    "longer looked up", api_guard.CONFIRMATIONS.issue(change))
+        ov["system_packages"] = saved
     if not said:
         raise ValueError("nothing to change")
     path = settings_path()
@@ -226,12 +279,14 @@ def set_settings(changes: dict, actor: str) -> dict:
                  "the AI-Paladin dashboard.\n# policy.yaml's "
                  "vulnerability_scan gives the defaults; lock: true there "
                  "overrides this file.\n")
-        yaml.safe_dump({k: ov[k] for k in ("enabled", "scopes") if k in ov},
+        yaml.safe_dump({k: ov[k] for k in ("enabled", "scopes",
+                                           "system_packages") if k in ov},
                        fh, sort_keys=False)
     os.replace(tmp, path)
     after = settings()
     turned_off = (before["enabled"] and not after["enabled"]) or \
-        set(after["scopes_off"]) - set(before["scopes_off"])
+        set(after["scopes_off"]) - set(before["scopes_off"]) or \
+        (before["system"]["scan"] and not after["system"]["scan"])
     bus.notify("vulns", "Vulnerability scan settings changed",
                "%s. Changed by %s.%s" % (
                    "; ".join(said), actor,
@@ -323,7 +378,7 @@ def _empty() -> dict:
     return {"version": 1, "scanned_at": None, "refreshed_at": None,
             "auto_at": 0, "manual_at": 0, "stale": "", "packages": {},
             "records": {}, "accepted": {}, "inventory": [], "withheld": [],
-            "notified": []}
+            "notified": [], "system": {}}
 
 
 def load() -> dict:
@@ -452,7 +507,8 @@ def withheld(name: str) -> bool:
 # Scanning
 # ---------------------------------------------------------------------------
 
-def _refresh(store: dict, items: list, client, force: bool, timeout=None):
+def _refresh(store: dict, items: list, client, force: bool, timeout=None,
+             max_records: int = MAX_RECORDS_PER_SCAN):
     """Ask about `items` and read new records, into `store`. Returns the
     number of versions asked about. Raises osv.OsvError."""
     now = time.time()
@@ -475,7 +531,7 @@ def _refresh(store: dict, items: list, client, force: bool, timeout=None):
                 continue
             if not have or now - float(have.get("_read", 0)) > RECORD_REFRESH_S:
                 wanted.append(vid)
-    for vid in wanted[:MAX_RECORDS_PER_SCAN]:
+    for vid in wanted[:max_records]:
         try:
             rec = osv.brief(client.record(vid))
         except osv.OsvError:
@@ -540,11 +596,76 @@ def scan(reason: str = "manual", actor: str = "", force: bool = False) -> dict:
                 _state["last_error"] = str(exc)
                 store["stale"] = "the last refresh failed: %s" % exc
         _notify_new(store, reason, actor)
+        _scan_system(store, st, reason)
         save(store)
     finally:
         _state["scanning"] = False
         _scan_lock.release()
     return state()
+
+
+def _scan_system(store: dict, st: dict, reason: str):
+    """
+    The system packages part of a scan: what the distribution's package
+    manager has installed, asked about by release. Once a day by itself;
+    Scan now always. The same posture rule and keyword rule apply. On a
+    distribution that is not scanned, it says so and asks nothing.
+    """
+    if not st["system"]["scan"]:
+        return
+    was = store.get("system") or {}
+    now = time.time()
+    if reason != "manual" and now - float(was.get("auto_at") or 0) \
+            < SYSTEM_AUTO_INTERVAL_S:
+        return
+    dist, pkgs = SYSTEM()
+    sysrec = {"auto_at": now if reason != "manual" else was.get("auto_at", 0),
+              "distribution": dist["name"], "ecosystem": dist["ecosystem"],
+              "supported": dist["supported"], "why": dist["why"],
+              "scanned_at": _now(), "refreshed_at": was.get("refreshed_at"),
+              "stale": "", "inventory": [], "withheld": [],
+              "installed": len(pkgs), "kernel_note": "",
+              "top_notified": was.get("top_notified", "")}
+    store["system"] = sysrec
+    if not dist["supported"]:
+        return
+    items = []
+    for e in syspkgs.by_source(pkgs):
+        items.append({"key": pkg_key(dist["ecosystem"], e["name"], e["version"]),
+                      "ecosystem": dist["ecosystem"], "name": e["name"],
+                      "version": e["version"], "scopes": ["system"],
+                      "where": e["binaries"][:12], "resolved": False})
+    held = sorted({i["name"] for i in items if withheld(i["name"])})
+    sysrec["inventory"], sysrec["withheld"] = items, held
+    sysrec["kernel_note"] = syspkgs.kernel_note(pkgs)
+    allowed, why = query_allowed()
+    if not allowed:
+        sysrec["stale"] = why           # no request is built
+        return
+    try:
+        _refresh(store, [i for i in items if i["name"] not in held], CLIENT(),
+                 reason == "manual", max_records=SYSTEM_MAX_RECORDS)
+        sysrec["refreshed_at"] = sysrec["scanned_at"]
+    except osv.OsvError as exc:
+        sysrec["stale"] = "the last refresh failed: %s" % exc
+        return
+    counted = [f for f in findings(store, st) if f["group"] == "system"
+               and f["counted"] and not f["accepted"]]
+    worst = [f for f in counted if f["band"] in ("high", "critical")]
+    top = worst[0]["key"] if worst else ""
+    if worst and top != sysrec["top_notified"]:
+        f = worst[0]
+        bus.notify("vulns", "System packages: %d known high or critical "
+                   "vulnerabilit%s" % (len(worst),
+                                       "y" if len(worst) == 1 else "ies"),
+                   "On %s. The worst is %s in %s %s (%s)%s. Fixing a system "
+                   "package takes an administrator; AI-Paladin does not "
+                   "install or upgrade system packages."
+                   % (dist["name"], f["cve"], f["name"], f["version"],
+                      severity_text(f),
+                      ", fixed in %s" % f["fixed"] if f["fixed"] else ""),
+                   severity="warning", band=f["band"], score=f["score"])
+    sysrec["top_notified"] = top
 
 
 def _notify_new(store: dict, reason: str, actor: str):
@@ -554,6 +675,7 @@ def _notify_new(store: dict, reason: str, actor: str):
     already installed."""
     seen = set(store.get("notified") or [])
     fresh = [f for f in findings(store) if f["key"] not in seen
+             and f["group"] == "project"
              and not f["accepted"] and f["band"] in ("high", "critical")]
     for f in fresh[:20]:
         after = f["after_install"]
@@ -616,12 +738,16 @@ def severity_text(f: dict) -> str:
     return "unscored"
 
 
-def _finding(item: dict, rec: dict, accepted: dict) -> dict:
+def _finding(item: dict, rec: dict, accepted: dict, group: str = "project",
+             fixable_only: bool = False) -> dict:
     sev = osv.severity(rec, item["ecosystem"], item["name"])
     fixes = osv.fixed_versions(rec, item["ecosystem"], item["name"])
     key = "%s|%s" % (item["key"], rec.get("id"))
     return {
-        "key": key, "group": "project", "id": rec.get("id"),
+        "key": key, "group": group, "id": rec.get("id"),
+        # A system finding with no fixed version published is listed, and
+        # not counted, while fixable_only is on: there is nothing to do yet.
+        "counted": bool(fixes) or not fixable_only,
         "cve": osv.cve_id(rec), "aliases": rec.get("aliases") or [],
         "ecosystem": item["ecosystem"], "name": item["name"],
         "version": item["version"], "summary": rec.get("summary") or "",
@@ -651,36 +777,47 @@ def findings(store: dict = None, st: dict = None) -> list:
             if not rec or rec.get("withdrawn"):
                 continue
             out.append(_finding(item, rec, store.get("accepted") or {}))
+    if st["system"]["scan"]:
+        for item in (store.get("system") or {}).get("inventory") or []:
+            for vid in (store["packages"].get(item["key"]) or {}).get("ids") or []:
+                rec = store["records"].get(vid)
+                if not rec or rec.get("withdrawn") or rec.get("_missing"):
+                    continue
+                out.append(_finding(item, rec, store.get("accepted") or {},
+                                    "system", st["system"]["fixable_only"]))
     out.sort(key=lambda f: (cvss.sort_key(f), f["name"], f["id"] or ""))
     return out
 
 
-def chip(found: list, store: dict, st: dict) -> dict:
-    """The top-bar chip: the highest score among open findings. Always
-    words, never colour alone."""
-    if not st["enabled"]:
-        return {"state": "off", "label": "CVE not scanned", "band": "",
+def chip(found: list, store: dict, st: dict, word: str = "CVE",
+         enabled: bool = None) -> dict:
+    """A top-bar chip: the highest score among open findings. Always
+    words, never colour alone. `store` needs "scanned_at" and "stale"."""
+    enabled = st["enabled"] if enabled is None else enabled
+    if not enabled:
+        return {"state": "off", "label": "%s not scanned" % word, "band": "",
                 "score": None, "accepted": 0, "stale": "",
-                "title": "The vulnerability scan is switched off."}
+                "title": "This scan is switched off."}
     if not store.get("scanned_at"):
-        return {"state": "not-scanned", "label": "CVE not scanned", "band": "",
-                "score": None, "accepted": 0, "stale": store.get("stale", ""),
-                "title": "No scan has run yet."}
+        return {"state": "not-scanned", "label": "%s not scanned" % word,
+                "band": "", "score": None, "accepted": 0,
+                "stale": store.get("stale", ""),
+                "title": store.get("why") or "No scan has run yet."}
     open_ = [f for f in found if not f["accepted"]]
     n_acc = len(found) - len(open_)
     tail = ", %d accepted" % n_acc if n_acc else ""
     stale = store.get("stale") or ""
     if not open_:
-        label, band, score = "CVE none known" + tail, "none", None
+        label, band, score = "%s none known%s" % (word, tail), "none", None
     else:
         top = open_[0]
         band, score = top["band"], top["score"]
         if score is not None:
-            label = "CVE %.1f %s%s" % (score, band, tail)
+            label = "%s %.1f %s%s" % (word, score, band, tail)
         elif band != cvss.UNSCORED:
-            label = "CVE %s (%s)%s" % (band, top["severity_source"], tail)
+            label = "%s %s (%s)%s" % (word, band, top["severity_source"], tail)
         else:
-            label = "CVE unscored%s" % tail
+            label = "%s unscored%s" % (word, tail)
     if stale:
         label += " (not refreshed)"
     return {"state": "found" if open_ else "none", "label": label,
@@ -692,12 +829,20 @@ def state() -> dict:
     """Everything the panel shows. Reads the store; sends nothing."""
     st = settings()
     store = load()
-    found = findings(store, st) if st["enabled"] else []
+    every = findings(store, st) if st["enabled"] else []
+    found = [f for f in every if f["group"] == "project"]
     allowed, why = query_allowed()
     checked = set(store["packages"])
     inv = store.get("inventory") or []
     held = set(store.get("withheld") or [])
+    project_chip = chip(found, store, st)
+    system = system_state(store, st, every)
     return {
+        "system": system,
+        # Two scores side by side, so that a long-standing system finding
+        # cannot hide a new project one.
+        "chip_label": "%s \u00b7 %s" % (project_chip["label"],
+                                        system["chip"]["label"]),
         "settings": st,
         "scope_labels": SCOPE_LABELS,
         "blocks_installs": False,
@@ -709,7 +854,7 @@ def state() -> dict:
         "scanned_at": store.get("scanned_at"),
         "refreshed_at": store.get("refreshed_at"),
         "stale": store.get("stale") or "",
-        "chip": chip(found, store, st),
+        "chip": project_chip,
         "findings": found,
         "counts": {"open": sum(1 for f in found if not f["accepted"]),
                    "accepted": sum(1 for f in found if f["accepted"]),
@@ -723,6 +868,59 @@ def state() -> dict:
                             "nothing else"},
         "files": {"vulns": STORE, "packages": packages.SINK,
                   "settings": settings_path()},
+    }
+
+
+def system_state(store: dict = None, st: dict = None, every: list = None) -> dict:
+    """The System group of the panel, and the second half of the chip."""
+    st = st or settings()
+    store = store or load()
+    sysrec = store.get("system") or {}
+    on = st["enabled"] and st["system"]["scan"]
+    if every is None:
+        every = findings(store, st) if st["enabled"] else []
+    found = [f for f in every if f["group"] == "system"] if on else []
+    counted = [f for f in found if f["counted"]]
+    supported = sysrec.get("supported")
+    if on and sysrec.get("scanned_at") and not supported:
+        c = {"state": "unsupported", "label": "system not scanned",
+             "band": "", "score": None, "accepted": 0, "stale": "",
+             "title": "Not scanned on this distribution: %s."
+                      % (sysrec.get("why") or "it is not one this version scans")}
+    else:
+        c = chip(counted, sysrec, st, word="system", enabled=on)
+    checked = set(store["packages"])
+    inv = sysrec.get("inventory") or []
+    held = set(sysrec.get("withheld") or [])
+    return {
+        "settings": st["system"], "enabled": on,
+        "distribution": sysrec.get("distribution") or "",
+        "ecosystem": sysrec.get("ecosystem") or "",
+        "supported": bool(supported), "why": sysrec.get("why") or "",
+        "scanned_at": sysrec.get("scanned_at"),
+        "refreshed_at": sysrec.get("refreshed_at"),
+        "stale": sysrec.get("stale") or "",
+        "kernel_note": sysrec.get("kernel_note") or "",
+        "chip": c, "findings": found,
+        "counts": {"open": sum(1 for f in counted if not f["accepted"]),
+                   "accepted": sum(1 for f in found if f["accepted"]),
+                   "no_fix": sum(1 for f in found if not f["counted"]),
+                   "installed": sysrec.get("installed", 0),
+                   "packages": len(inv),
+                   "not_checked": sum(1 for i in inv if i["key"] not in checked
+                                      and i["name"] not in held),
+                   "withheld": len(held)},
+        "limits": [
+            "Coverage depends on the distribution. Scanned: %s. Others are "
+            "logged and reported as not scanned." % ", ".join(syspkgs.SUPPORTED),
+            "Snap, Flatpak and AppImage packages are logged when an agent "
+            "asks for them, and not scanned.",
+            "Software installed by hand (a tarball, make install, a vendor "
+            "script) is invisible to the package manager and to this scan.",
+            "It reports the package version, not whether the vulnerable "
+            "feature is in use or reachable.",
+            "Fixing a system package takes an administrator. AI-Paladin "
+            "never runs sudo and never installs or upgrades one."],
     }
 
 
@@ -826,7 +1024,11 @@ def check(pkgs: list, actor: str = "hook", outcome: str = "",
             out[n] = {"check": "not checked", "why": "the scan is switched off"}
         elif eco not in osv.ECOSYSTEMS:
             out[n] = {"check": "not checked",
-                      "why": "%s is not an ecosystem this check covers" % eco}
+                      "why": "system packages are looked up by the system "
+                             "scan, once installed" if eco in
+                             ("apt", "dnf", "zypper", "apk", "pacman")
+                             else "%s is not an ecosystem this check covers"
+                             % eco}
         elif withheld(name):
             out[n] = {"check": "not checked",
                       "why": "the name matches a protected keyword and is "
@@ -933,6 +1135,24 @@ def report_lines() -> list:
                  % ("queries allowed in this posture" if allowed else why))
     for s in st["scopes_off"]:
         lines.append("scope off: %s (not read, nothing sent)" % SCOPE_LABELS[s])
+    sp = st["system"]
+    if sp["weakened"]:
+        lines.append("WEAKENED  the system package scan is switched off "
+                     "(dashboard setting in %s)" % SETTINGS_FILE)
+    elif not sp["scan"]:
+        lines.append("system packages: scan off (policy.yaml)")
+    else:
+        sysrec = load().get("system") or {}
+        if sysrec.get("scanned_at") and not sysrec.get("supported"):
+            lines.append("system packages: not scanned on this distribution "
+                         "(%s)" % sysrec.get("why"))
+        else:
+            lines.append("system packages: scanned once a day%s"
+                         % ("" if sp["fixable_only"] else
+                            ", counting findings with no fix published"))
+    if not sp["log"]:
+        lines.append("system packages: installs an agent asks for are not "
+                     "written to the package log (log: off)")
     acc = [f for f in findings(load(), st) if f["accepted"]]
     for f in acc[:10]:
         lines.append("ACCEPTED  %s in %s %s (%s) - %s by %s: %s"
@@ -957,6 +1177,11 @@ def report_boot():
         bus.notify("vulns", "Vulnerability scan scopes switched off",
                    "Not scanned on this machine: %s."
                    % "; ".join(SCOPE_LABELS[s] for s in off), severity="info")
+    if st["enabled"] and st["system"]["weakened"]:
+        bus.notify("rules.weakened", "System package scan is switched off",
+                   "policy.yaml has it on and this machine's %s switches it "
+                   "off. Known vulnerabilities in installed system packages "
+                   "are not looked up." % SETTINGS_FILE, severity="warning")
     acc = [f for f in findings(load(), st) if f["accepted"]] \
         if st["enabled"] else []
     if acc:

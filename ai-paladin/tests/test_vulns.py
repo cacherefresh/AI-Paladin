@@ -100,6 +100,9 @@ class _Base(unittest.TestCase):
         self.posture = "slow"
         self.fake = FakeOsv()
         self.env = []                       # own-environment stand-in
+        self.system = ({"name": "Test OS", "ecosystem": "", "family": "",
+                        "supported": False,
+                        "why": "the test machine has no distribution"}, [])
         self.notes = []
 
         def no_real_client():
@@ -128,6 +131,8 @@ class _Base(unittest.TestCase):
             mock.patch.object(vulns, "OLLAMA_VERSION", lambda: None),
             mock.patch.object(vulns, "_own_environment", lambda: list(self.env)),
             mock.patch.object(vulns, "CLIENT", lambda: self.fake),
+            # no real package manager is read: a test sets self.system
+            mock.patch.object(vulns, "SYSTEM", lambda: self.system),
             mock.patch.object(osv, "Client", no_real_client),
             mock.patch.object(vulns.bus, "notify", notify),
             mock.patch.object(egress_guard, "status",

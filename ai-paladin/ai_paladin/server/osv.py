@@ -142,7 +142,11 @@ def _same_package(affected: dict, ecosystem: str, name: str) -> bool:
     from ai_paladin.security import manifests
     pkg = affected.get("package") or {}
     eco = str(pkg.get("ecosystem") or "")
-    if eco.split(":", 1)[0] != str(ecosystem).split(":", 1)[0]:
+    if ":" in str(ecosystem):
+        # a distribution release: a fix in another release is not this one's
+        if eco != str(ecosystem):
+            return False
+    elif eco.split(":", 1)[0] != str(ecosystem):
         return False
     base = eco.split(":", 1)[0]
     return manifests.norm(base, pkg.get("name")) == manifests.norm(base, name)
