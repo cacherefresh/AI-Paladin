@@ -77,8 +77,9 @@ SYSTEM_MAX_RECORDS = 300          # read during the scan; the rest follow
 # until none are left (fill_records). A machine can match thousands.
 BACKGROUND_FILL = True
 FILL_BATCH = 200
-FILL_WORKERS = 4
-RETRY_UNREADABLE_S = 24 * 3600
+FILL_WORKERS = 3
+READ_RETRY_WAIT_S = 1.0
+RETRY_UNREADABLE_S = 15 * 60       # a failed read is usually passing
 SYSTEM_FINDINGS_SHOWN = 200
 # Installers that mean "the system's package manager put this here".
 SYSTEM_INSTALLERS = ("debian", "dpkg", "apt", "rpm", "dnf", "apk", "pacman")
@@ -674,10 +675,16 @@ def _fill_todo(store: dict, st: dict) -> list:
 def _read_one(vid: str, keep) -> tuple:
     client = CLIENT()
     before = client.sent["bytes"]
-    try:
-        rec = osv.brief(client.record(vid), keep)
-        rec["_read"] = time.time()
-    except osv.OsvError:
+    rec = None
+    for attempt in (0, 1):               # one more try: most failures pass
+        try:
+            rec = osv.brief(client.record(vid), keep)
+            rec["_read"] = time.time()
+            break
+        except osv.OsvError:
+            if attempt == 0:
+                time.sleep(READ_RETRY_WAIT_S)
+    if rec is None:
         rec = _unreadable(vid)
     return vid, rec, client.sent["bytes"] - before
 
@@ -765,6 +772,10 @@ def scan(reason: str = "manual", actor: str = "", force: bool = False) -> dict:
             if now - float(store.get("manual_at") or 0) < MANUAL_INTERVAL_S:
                 return state()
             store["manual_at"] = now
+            # Scan now also tries again, at once, what could not be read.
+            for rec in store["records"].values():
+                if rec.get("_missing"):
+                    rec["_read"] = 0
         else:
             if now - float(store.get("auto_at") or 0) < AUTO_INTERVAL_S:
                 return state()
@@ -800,7 +811,10 @@ def scan(reason: str = "manual", actor: str = "", force: bool = False) -> dict:
         with _lock:
             # records read in the background while this scan ran are kept
             for vid, rec in load()["records"].items():
-                store["records"].setdefault(vid, rec)
+                if vid not in store["records"] or (
+                        store["records"][vid].get("_missing")
+                        and not rec.get("_missing")):
+                    store["records"][vid] = rec
             save(store)
         more = bool(_fill_todo(store, st)) and query_allowed()[0]
     finally:

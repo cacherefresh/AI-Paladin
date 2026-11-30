@@ -133,6 +133,7 @@ class _Base(unittest.TestCase):
             mock.patch.object(vulns, "CLIENT", lambda: self.fake),
             # records are read when a test asks, not on a stray thread
             mock.patch.object(vulns, "BACKGROUND_FILL", False),
+            mock.patch.object(vulns, "READ_RETRY_WAIT_S", 0),
             # no real package manager is read: a test sets self.system
             mock.patch.object(vulns, "SYSTEM", lambda: self.system),
             mock.patch.object(osv, "Client", no_real_client),
@@ -939,8 +940,16 @@ class FindingsTests(_Base):
         self.assertEqual((len(st["findings"]), st["counts"]["unread"]), (2, 1))
         self.assertEqual(st["chip"]["label"], "CVE 2.5 low, 1 not read yet")
         n = len(self.fake.read)
-        self.assertEqual(vulns.fill_records(), 0)      # not again today
+        self.assertEqual(vulns.fill_records(), 0)      # not again at once
         self.assertEqual(len(self.fake.read), n)
+        # the database answers again: Scan now tries it straight away
+        self.fake.records["GHSA-many-1"] = record("GHSA-many-1", "p1", "PyPI", LOW)
+        store = vulns.load()
+        store["manual_at"] = 0
+        vulns.save(store)
+        vulns.scan("manual")
+        self.assertEqual(vulns.fill_records(), 1)
+        self.assertEqual(vulns.state()["counts"]["unread"], 0)
 
     def test_a_scan_starts_the_background_reading_only_when_needed(self):
         started = []
