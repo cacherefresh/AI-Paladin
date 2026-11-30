@@ -976,6 +976,10 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 vulns.set_settings(data, self._actor())
                 return self._send(200, vulns.state())
+            except api_guard.ConfirmationRequired as exc:
+                return self._send(409, {"error": str(exc),
+                                        "confirm_challenge": exc.challenge,
+                                        "confirm_ttl_s": api_guard.CONFIRM_TTL_S})
             except PermissionError as exc:
                 return self._send(409, {"error": str(exc),
                                         "vulns": vulns.state()})

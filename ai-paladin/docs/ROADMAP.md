@@ -1455,14 +1455,22 @@ tests, docs or commit messages: placeholders only (RFC 5737 addresses,
       a fixed version, text for anything else.
 - [ ] 13. Status-bar item in the extension shows the highest score beside
       the posture.
-- [ ] 13a. **(gate)** `system_packages` settings in `policy.yaml` for
+- [x] 13a. **(gate)** `system_packages` settings in `policy.yaml` for
       v0.5.0: `log`, `scan`, `fixable_only`, `lock`, and their per-machine
       overrides. (The guard settings come in v0.6.0.)
-- [ ] 13b. `server/syspkgs.py`: the distribution and release from
+- [x] 13b. `server/syspkgs.py`: the distribution and release from
       `/etc/os-release`; the installed-package reader for each family
       (injectable, like `hwprobe.System`, so tests need no real package
-      manager); source-package names for Debian and Ubuntu.
-- [ ] 13c. System scan: batched OSV queries by release, the once-a-day
+      manager); source-package names for Debian and Ubuntu. Built for the
+      distributions whose release names were checked against the OSV
+      schema on 2026-11-30: Debian, Ubuntu, Alpine, Rocky Linux and
+      AlmaLinux (all filed under source-package names). dpkg and apk are
+      read from their database files, rpm through `rpm -qa`. **Not yet
+      scanned, and reported as such, never as clean:** Red Hat, SUSE and
+      openSUSE (the database has records, under release names this
+      version does not derive), Fedora and Arch (no records). openSUSE,
+      zypper and pacman readers are a later release.
+- [x] 13c. System scan: batched OSV queries by release, the once-a-day
       limit, `fixable_only`, the distribution-rating mapping, the
       "not scanned on this distribution" state, the running-kernel note.
 - [ ] 13e. Dashboard: the System group in the panel, its scan switch, and

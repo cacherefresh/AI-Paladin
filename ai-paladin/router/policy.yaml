@@ -334,6 +334,29 @@ vulnerability_scan:
     package_log: true
     project: true
     own_environment: true
+  # System packages: what the distribution's package manager has installed.
+  # A separate scope with its own switches, because there are thousands of
+  # them, most were not installed by AI, and fixing one takes an
+  # administrator. AI-Paladin only reads; it never runs sudo and never
+  # installs, upgrades or removes a system package.
+  #   log           write system-package installs an AI agent asks for
+  #                 (apt, dnf, ...) to packages.jsonl
+  #   scan          look up the installed system packages, once a day and on
+  #                 Scan now. Scanned: Debian, Ubuntu, Alpine, Rocky Linux,
+  #                 AlmaLinux. Any other distribution is reported as "not
+  #                 scanned on this distribution", never as clean.
+  #   fixable_only  count a finding only when the distribution has published
+  #                 a fixed version. The others are listed, not counted.
+  #   lock          true: the dashboard cannot change these.
+  # Switching `scan` off from the dashboard takes a confirmation, is audited,
+  # and is reported at every start as WEAKENED while it stays off. The same
+  # posture rule applies: nothing is sent under off-grid, nor under sovereign
+  # unless api.osv.dev is on allow_domains.
+  system_packages:
+    log: true
+    scan: true
+    fixable_only: true
+    lock: false
 
 # Token accounting. Rates are DELIBERATELY unset: AI-Paladin does not ship a
 # vendor price list, because a stale one is worse than none. Set your own
