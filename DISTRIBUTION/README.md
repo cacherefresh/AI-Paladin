@@ -48,7 +48,7 @@ that does not come from the `cacherefresh` publisher is not ours.** On PyPI,
 
 A registry (`pip install`, the Marketplace) is convenient and works for most
 people. A security buyer may not want to trust a registry at all, and an
-air-gapped site cannot reach one. For them, each release is also attached to
+offline site cannot reach one. For them, each release is also attached to
 GitHub Releases as files with a checksum and a signature: download on a
 connected machine, verify, carry across, install from the file.
 

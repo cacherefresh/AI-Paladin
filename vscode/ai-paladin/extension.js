@@ -498,7 +498,7 @@ function render(state) {
   detail.push(
     guard.verified
       ? "Guard verified by self-test at boot."
-      : "**Guard NOT verified — the off-grid and sovereign postures are unavailable.**"
+      : "**Guard NOT verified: the off-grid and sovereign postures are unavailable.**"
       + " The router refuses to enter a posture it could not prove it enforces."
   );
   if (blocks) {
@@ -522,7 +522,7 @@ function render(state) {
     );
     statusItem.color = undefined;
     statusItem.tooltip = md(
-      ["**Off-grid, perimeter sealed** — posture `" + mode + "`",
+      ["**Off-grid, perimeter sealed**, posture `" + mode + "`",
        "Every destination that is not this machine is refused at the socket,"
        + " DNS included. BIG-AI is not declined; it is unreachable."]
         .concat(detail)
@@ -534,7 +534,7 @@ function render(state) {
     );
     statusItem.color = undefined;
     statusItem.tooltip = md(
-      ["**Sovereign, BIG-AI blocked** — posture `" + mode + "`",
+      ["**Sovereign, BIG-AI blocked**, posture `" + mode + "`",
        "BIG-AI is refused. The on-prem model's internet access applies, only"
        + " to the hosts on `internet_access.allow_domains` (none when the list"
        + " is empty)."]

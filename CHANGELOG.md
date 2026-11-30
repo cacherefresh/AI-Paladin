@@ -8,6 +8,46 @@ Document-set changes (pitch deck, configuration manual) are in
 `CHANGES.md` under each set in
 `ai-paladin/HUMAN_C_SUITE_DOCUMENTATION/`.
 
+## 0.5.0 - unreleased
+
+Built on `feature/v0.5.0-off-grid-posture`. `VERSION` is still 0.4.0; the
+release branch bumps it.
+
+**Changes a v0.4 user will notice**
+
+- **Five postures, most restrictive first: `off-grid` > `sovereign` >
+  `slow` > `fast` > `superfast`.**
+- **`off-grid` is the old `sovereign`.** The egress guard is armed
+  process-wide, loopback only, DNS included; BIG-AI is unreachable and the
+  on-prem model's internet access is forced off.
+- **`sovereign` now means what the docs described:** BIG-AI is blocked (at
+  routing, at approval and at the gateway), and the on-prem model's internet
+  access setting is honoured (off, read-only, or read/write including POST,
+  PUT and PATCH) through the keyword gate, the method classes and the audit
+  log, but only to hosts on `internet_access.allow_domains`. The egress
+  guard gets an allowlist scope for it. An empty list under sovereign allows
+  no host.
+- **Upgrades never loosen a posture.** A `policy.yaml` without
+  `posture_schema: 2` is read the old way: its `sovereign` mode,
+  `lock_mode: sovereign` and `mode: sovereign` become `off-grid`, logged at
+  every boot (topic `posture.migrated`). The file is not rewritten. Choosing
+  the new sovereign is explicit and audited.
+- **`policy.local.yaml`** in the settings folder may narrow `policy.yaml`
+  (stricter pin or start, lower internet access, a further `allow_domains`
+  filter, lower limits), never widen it. A widening or unknown key stops the
+  router from starting. Gitignored and never packaged; a placeholder-only
+  example ships as `router/policy.local.example.yaml`.
+- The dashboard, the VS Code status bar and `ai-paladin --where` show the
+  five postures in order. "Air-gapped machines" in the docs is now
+  "Offline machines".
+
+**Not changed**
+
+- The invariant: a protected-term match runs on-prem in every posture.
+- The guard is process-level in both scopes, not a host firewall.
+- Model downloads and `ai-paladin setup` stay refused under both off-grid
+  and sovereign.
+
 ## 0.4.0 - 2026-11-29
 
 From `pip install` to a working router, a VS Code side bar, and control

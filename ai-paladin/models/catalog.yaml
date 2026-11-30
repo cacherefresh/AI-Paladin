@@ -8,7 +8,7 @@
 # A model is never downloaded unasked - pulling one is egress. A model that
 # is not installed is shown greyed, with a Download button. The download
 # starts only after a person confirms that one model (size and source are
-# shown), and is refused while the sovereign posture is armed
+# shown), and is refused while the off-grid or sovereign posture is armed
 # (ai_paladin/server/downloads.py). `ai-paladin setup` offers the same in a
 # terminal, one yes/no per model.
 #

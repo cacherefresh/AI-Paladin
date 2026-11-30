@@ -60,7 +60,7 @@ setup page, and offers to install and start the router first; see
 The window and the terminal run the same steps on the same code. Every
 change goes through the router: the API token, a single-use confirmation
 for each download that shows its source and size first, and a refusal
-while the sovereign posture is armed.
+while the off-grid or sovereign posture is armed.
 
 Setup is the only place anything is fetched, one confirmation per download:
 
@@ -71,7 +71,7 @@ Setup is the only place anything is fetched, one confirmation per download:
 | Models | Recommends one model per bot that fits this machine and passes the model rules below, and offers to download each. |
 
 In the terminal, `--dry-run` says what it would do and downloads nothing;
-`--yes` answers yes to everything. A node pinned to the sovereign posture downloads nothing.
+`--yes` answers yes to everything. A node pinned to the off-grid or sovereign posture downloads nothing.
 
 When you run `ai-paladin` and Ollama is not answering: if there is no system
 service, AI-Paladin starts Ollama itself as your user (loopback only) and
@@ -168,23 +168,45 @@ unclassified), credentials, customer data / PII, and internal
 infrastructure. The demo's own terms (nightjar, pricing engine, unreleased
 earnings, ...) live in the demo overlay, `ai-paladin/config/keywords.yaml`.
 
-### Routing posture (dashboard: the four mode cards)
+### Routing posture (dashboard: the five mode cards)
 
-Decides where work that does **not** match the keyword gate goes.
+Decides where work that does **not** match the keyword gate goes. Most
+restrictive first: `off-grid` > `sovereign` > `slow` > `fast` > `superfast`.
 
-| Posture | Non-matching work goes to | Before anything leaves |
-|---|---|---|
-| `sovereign` | on-prem - nowhere else is reachable | Nothing can leave: the egress guard refuses every non-loopback connection, DNS included |
-| `slow` (default) | on-prem; escalation is an opt-in | A human confirms |
-| `fast` | BIG-AI | A human confirms |
-| `superfast` | BIG-AI, minimal payload | A human confirms, after a disclosure window itemises every byte |
+| Posture | Non-matching work goes to | On-prem model's internet access | Before anything leaves |
+|---|---|---|---|
+| `off-grid` | on-prem - nowhere else is reachable | forced off | Nothing can leave: the egress guard refuses every non-loopback connection, DNS included |
+| `sovereign` | on-prem - BIG-AI is blocked | as selected (off, read-only, read/write), only to hosts on `internet_access.allow_domains`; an empty list allows no host | BIG-AI is refused at routing, at approval and at the gateway; the egress guard allows loopback plus the listed hosts |
+| `slow` (default) | on-prem; escalation is an opt-in | as selected | A human confirms |
+| `fast` | BIG-AI | as selected | A human confirms |
+| `superfast` | BIG-AI, minimal payload | as selected | A human confirms, after a disclosure window itemises every byte |
 
 In `router/policy.yaml`: `defaults.mode` sets the starting posture, and
-`defaults.lock_mode: sovereign` (or any mode id) pins it - the mode bar greys
+`defaults.lock_mode: off-grid` (or any mode id) pins it - the mode bar greys
 out and the API refuses every other posture. Every posture change is
-audited; lifting `sovereign` is logged as critical. The egress guard is
-**process-level**: it covers every socket the router opens, not the rest of
-the machine. It is not a host firewall and not an air gap.
+audited; lifting `off-grid` or `sovereign` is logged as critical. The egress
+guard is **process-level**: it covers every socket the router opens, not the
+rest of the machine. It is not a host firewall and not physical network
+isolation.
+
+**Upgrading from v0.4.0 or earlier.** Until v0.4.0, `sovereign` meant what
+`off-grid` means now. A `policy.yaml` in your settings folder without
+`posture_schema: 2` is read the old way: its `sovereign` mode, and
+`lock_mode: sovereign` or `mode: sovereign`, become `off-grid`, so an
+upgrade never loosens a posture. The file is not rewritten; every boot logs
+the migration (topic `posture.migrated`) until you update it. The new
+`sovereign` is only ever an explicit choice: a `posture_schema: 2` file, or
+a click in the mode bar, both audited.
+
+**`policy.local.yaml`: one machine's stricter settings.** A file of that
+name in your settings folder (`ai-paladin --where` prints it) may narrow
+`policy.yaml`, never widen it: pin a stricter posture, start stricter,
+lower internet access, filter `allow_domains` further, or lower a limit.
+Anything that would widen, or an unknown key, stops the router from
+starting. It is gitignored, so real host names stay out of a public
+repository; `router/policy.local.example.yaml` is a commented example with
+placeholder names only. Nothing about it depends on a particular firewall,
+or on having one.
 
 ### Dashboard layout
 
@@ -279,7 +301,7 @@ Models are never downloaded unasked:
 
 - The download starts only after you confirm that one model; the dialog
   states its size and that it comes from the Ollama registry.
-- It is refused while the sovereign posture is armed, and for any model the
+- It is refused while the off-grid or sovereign posture is armed, and for any model the
   licence or origin rule refuses.
 - Start, finish, failure and every refusal are written to the audit log and
   to `metrics.jsonl`.
@@ -380,7 +402,9 @@ with room to spare. `gpt-oss:120b` fits only with the small ones.
 | `READ-ONLY` (default) | **RAG** - looks things up on the web; cannot write to it | GET, QUERY |
 | `READ/WRITE` | **Bot** - a RAG that can also act: forms, write APIs, sign-in | GET, QUERY, POST, PUT, PATCH, DELETE |
 
-Most restrictive wins: `sovereign` forces no-external-network-io; a task that
+Most restrictive wins: `off-grid` forces no-external-network-io; `sovereign`
+keeps the selected setting but only to hosts on `internet_access.allow_domains`
+(an empty list means off); a task that
 matched the keyword gate is lowered from read/write to read-only; and
 `internet_access.lock` pins the setting. Read/write needs a confirmation to
 switch on. The setting is **not persisted** - every restart begins at
