@@ -268,6 +268,38 @@ const tests = {
     assert.ok(!up.includes('id="install"') && !up.includes('id="start"'));
     assert.ok(up.includes("The router is running."));
   },
+  async "the status bar names both scores, in words, and says what the scan does not do"() {
+    const v = { chip: { label: "CVE 9.8 critical", band: "critical" },
+                chip_label: "CVE 9.8 critical \u00b7 system 7.5 high",
+                settings: { enabled: true }, query_allowed: true };
+    const s = ext.vulnSummary(v);
+    assert.strictEqual(s.text, "CVE 9.8 critical");        // project only
+    assert.ok(/critical/.test(s.lines[0]) && /system 7\.5 high/.test(s.lines[0]));
+    assert.ok(s.lines.some((l) => /does not block an install/.test(l)));
+    const sealed = ext.vulnSummary(Object.assign({}, v, {
+      query_allowed: false, query_why: "off-grid: not refreshed" }));
+    assert.ok(sealed.lines.some((l) => /Nothing is sent/.test(l) && /off-grid/.test(l)));
+    const off = ext.vulnSummary(Object.assign({}, v, { settings: { enabled: false } }));
+    assert.ok(off.lines.some((l) => /switched off/.test(l)));
+    // an older router, or no answer: nothing is added, and nothing is invented
+    assert.deepStrictEqual(ext.vulnSummary(null), { text: "", lines: [] });
+    assert.deepStrictEqual(ext.vulnSummary({}), { text: "", lines: [] });
+  },
+  async "a new 'just got worse' alert pops up once, and old news does not"() {
+    state.warnings = [];
+    const a1 = { id: "k1@t1", title: "Vulnerabilities just got worse: 9.8 critical, was 6.1 medium",
+                 body: "lodash 4.17.20 just arrived." };
+    // the alert already there when the extension first looks is not shown
+    assert.strictEqual(ext.alertFor({ last_alert: a1 }), "");
+    assert.strictEqual(ext.alertFor({ last_alert: a1 }), "");
+    const a2 = { id: "k2@t2", title: "Vulnerabilities just got worse: 10.0 critical, was 9.8 critical",
+                 body: "left-pad 1.0.0 just arrived." };
+    const shown = ext.alertFor({ last_alert: a2 });
+    assert.ok(/just got worse: 10\.0 critical/.test(shown) && /left-pad/.test(shown));
+    assert.strictEqual(ext.alertFor({ last_alert: a2 }), "");   // once
+    assert.strictEqual(ext.alertFor({ last_alert: null }), ""); // nothing to say
+    assert.strictEqual(state.warnings.length, 1);
+  },
   async "the side bar can frame the setup page from the router only"() {
     const html = ext.consoleHtml("http://127.0.0.1:8722", true, "setup");
     assert.ok(html.includes('"http://127.0.0.1:8722/setup"'));

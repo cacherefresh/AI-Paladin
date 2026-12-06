@@ -48,6 +48,10 @@ _M = {
     "model_pulls": 0,
     "model_pulls_failed": 0,
     "model_bytes_downloaded": 0,
+    # The vulnerability scan asking OSV.dev about package versions. The
+    # names and versions it sends are egress, and are counted as such.
+    "vuln_queries": 0,
+    "vuln_bytes_out": 0,
 
     # ---- BIG-AI consumption -------------------------------------------
     "bigai_calls": 0,
@@ -158,6 +162,21 @@ def record_pull(model: str, outcome: str, size_gb: float = 0.0,
     _append(rec)
 
 
+def record_scan(queries: int, bytes_out: int):
+    """Package versions the vulnerability scan asked OSV.dev about, and the
+    request bytes that carried them (names, versions, ecosystems). Outbound,
+    so counted in bytes_egressed."""
+    if not queries and not bytes_out:
+        return
+    with _lock:
+        _M["vuln_queries"] += int(queries)
+        _M["vuln_bytes_out"] += int(bytes_out)
+        _M["bytes_egressed"] += int(bytes_out)
+    _append({"ts": datetime.now(timezone.utc).isoformat(), "kind": "vuln_scan",
+             "queries": int(queries), "bytes": int(bytes_out),
+             "host": "api.osv.dev"})
+
+
 def record_kv(model: str, kv_type: str, ctx: int, size_bytes: int,
               size_vram: int = 0):
     """
@@ -179,6 +198,10 @@ def files() -> list:
                        ("events.jsonl", "everything the console shows"),
                        ("notifications.jsonl", "the notification screen"),
                        ("hooks.jsonl", "Claude Code hook decisions"),
+                       ("packages.jsonl", "the package log: installs asked "
+                        "for through AI work, and AI-Paladin's own downloads"),
+                       ("vulns.json", "the vulnerability scan's last answers, "
+                        "the records, and what a person accepted"),
                        ("ollama.log", "the Ollama AI-Paladin started itself")):
         path = log_file(name)
         try:

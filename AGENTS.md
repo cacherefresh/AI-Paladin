@@ -38,6 +38,8 @@ They follow the same rules:
   VS Code extension and Ubuntu must match it. See "Versioning" below.
 - Models, downloads, resource controls and edits have their own rules
   since v0.4.0. See "Models, downloads, resources and edits" below.
+- The package log and the vulnerability scan have their own rules since
+  v0.5.0. See "Package log and vulnerability scan" below.
 - The current work queue, so any tool can pick up where the last one
   stopped, is in **`HANDOFF.md`** at the repository root (committed).
   Update that file when the queue changes. Session scratch still goes
@@ -127,7 +129,7 @@ is for. The labels exist on GitHub (created by Rob, 2026-11-29):
 | Label | For |
 |---|---|
 | `v0.4.0 release target` | the v0.4.0 release: `feature/v0.4.0` and fixes to it |
-| `v0.5.0 release target` | package log and vulnerability panel (`docs/ROADMAP.md` section 10) |
+| `v0.5.0 release target` | the off-grid and sovereign postures, the package log and the vulnerability scan and panel (`docs/ROADMAP.md` section 10): `feature/v0.5.0` and fixes to it |
 | `v0.6.0 release target` | the install guard (`docs/ROADMAP.md` section 10) |
 
 This applies to both kinds of merge:
@@ -212,7 +214,7 @@ side.
 
 This repository sells containment, so its own claims are held to the standard
 it sells. `ai_paladin/security/egress_guard.py` is a **process-level** guard, not a host
-firewall and not an air gap. Any wording that implies otherwise - in code
+firewall and not physical network isolation. Any wording that implies otherwise - in code
 comments, docs, the demo runbook or the pitch deck - is a defect. When
 describing what is enforced, state the scope and the limit in the same
 sentence.
@@ -237,7 +239,8 @@ weights came from.
 Ollama and models are fetched only by `ai-paladin setup` (one yes/no each,
 in the setup window or the terminal) or the dashboard's Download button,
 each behind a server-issued confirmation for that one download, and never
-while the sovereign posture is armed. The setup window
+while the off-grid posture is armed or pinned (sovereign allows them, with
+the same confirmation and audit; Rob, 2026-11-30). The setup window
 (`ui/demo/setup.html`, `server/setup_flow.py`, `server/window.py`) is a
 browser in app mode, not a GUI toolkit: do not add Tk, Qt or GTK, which
 need system packages and sudo. The VS Code extension may install and start
@@ -277,6 +280,83 @@ auto-accept, a "trust this session" switch, or a way for the model to run
 commands. The extension has no command that changes the posture; keep it
 that way.
 
+## Package log and vulnerability scan
+
+Rules that came in with v0.5.0. The plan and the reasons are in
+`ai-paladin/docs/ROADMAP.md` section 10.
+
+**v0.5.0 logs and reports. It blocks nothing.** Wherever the scan or the
+log is described, say so: v0.5.0 does not stop a vulnerable install; it
+records it and tells you. The install guard is v0.6.0; do not add blocking,
+a block / log-only toggle or a severity drop-down before then, and do not
+describe the v0.5.0 check as protection.
+
+**The package log is a record, and it never changes a decision.** The hook
+writes `packages.jsonl` after it has decided, and a failure in the log
+cannot alter the decision (tests compare decisions with and without it).
+Keep it that way. When describing the log, say what it does not cover in
+the same place: a person's own terminal, a package a program fetches for
+itself, other machines; and that a logged command is a request, not proof
+of what was installed.
+
+**A scan query is egress, and one function decides it.**
+`vulns.osv_query_allowed(mode, allow_domains)` in
+`ai_paladin/server/vulns.py` is the only place that decides whether
+OSV.dev may be asked: never under off-grid, never under sovereign unless
+`api.osv.dev` is on `internet_access.allow_domains`. Every caller asks it
+first (the scan, Scan now, the hook's lookup, the system scan). Do not add
+a second check elsewhere, and do not add a call to OSV.dev that skips it.
+When it says no, no request is built. A package whose name matches a
+protected keyword is never sent. A scope that is off is not read. If Rob
+changes the rule, that function and its tests change.
+
+**Two paces of lookup.** The full scan by itself runs at most once an hour
+(system packages less often). A package that has just arrived is asked
+about within seconds by `vulns.quick_check()`, which may send only
+versions it has no stored answer for. Do not use it to refresh what is
+already known, and do not route the full inventory through it: that is
+what the hourly limit is for.
+
+**What is sent is names, versions and the ecosystem or release.** Nothing
+else may be added to a query: no paths, no file contents, no project name.
+The README carries the note on what the scan sends and when it sends
+nothing; keep it true.
+
+**Nothing is guessed.** A score is the CVSS base score calculated from the
+record's v3 vector. A record with only a stated rating shows the band and
+whose rating it is, with no number. Anything else is "unscored". A
+distribution the scan does not cover is "not scanned on this distribution",
+never clean; add a distribution to `server/syspkgs.py` only after checking
+its release name against the OSV schema. No match is "no known
+vulnerability on record", never "safe".
+
+**Advice is advice.** Explore solutions shows the database record word for
+word, labelled as such; what the on-prem model adds is labelled as the
+model's reading. Suggest hardening proposes: a reviewed edit through
+`nodes/edits.py`, or text. Nothing in `server/advice.py` installs,
+upgrades, removes or runs anything (a test enforces it), the advice task
+runs on-prem with no external network, and the dependency list is never
+sent to BIG-AI. For a system package the suggestion is a command for an
+administrator, shown as text; AI-Paladin never runs sudo and never changes
+a system package.
+
+**Every colour comes with a word.** Bands are red (critical), orange
+(high), amber (medium) and yellow (low), and each is also printed. Green
+means a scan ran; it is never used to mean "safe".
+
+**Tests never reach the real network, with one named exception.** OSV.dev,
+package managers and Ollama are stood in for. The exception is
+`ai-paladin/tests/test_live_alert.py` (Rob, 2026-11-30): it runs only when
+`AI_PALADIN_LIVE_TEST=1`, which only the "live vulnerability alert" job in
+`.github/workflows/ci.yml` sets, and it proves the whole path against the
+real database: a package arrives, the alert is raised. It sends the names
+of two public packages and nothing about the machine. Do not add a second
+live test, do not make an ordinary test depend on the network, and do not
+loosen its assertions to get past a failure: a failure there means the
+path or the database changed, and someone should look. No real host names, addresses or machine names in
+code, tests, docs or commit messages: placeholders only (RFC 5737
+addresses, `.example.lan`, `example.com`).
+
 ## Brand name: ℂacheℝefresh, with an ASCII fallback
 
 Write the publisher's name as **ℂacheℝefresh** (U+2102 DOUBLE-STRUCK CAPITAL C,
@@ -302,7 +382,7 @@ people who type it in ASCII still find us.
 ## Versioning
 
 The file `VERSION` at the repository root is the single source for the
-project version (currently 0.4.0). pip, the
+project version (currently 0.5.0). pip, the
 VS Code extension and the Ubuntu package must all use that same number.
 
 - `pyproject.toml` reads `VERSION` (`[tool.setuptools.dynamic] version = {file = "VERSION"}`).
@@ -317,7 +397,7 @@ VS Code extension and the Ubuntu package must all use that same number.
 - `ai-paladin/tests/test_version.py` fails if any of the above drift.
 
 - The README's logo is loaded by absolute address from the release
-  tag (`.../AI-Paladin/v0.4.0/assets/logo/...`), because PyPI shows the
+  tag (`.../AI-Paladin/v0.5.0/assets/logo/...`), because PyPI shows the
   README and cannot resolve a path inside the repository. The tag
   ruleset keeps that tag in place, so the address keeps working. Change the
   tag in that address when `VERSION` changes; `test_version.py` fails
@@ -340,7 +420,7 @@ with two subfolders, `PITCH_DECK/` and `USER_CONFIG/`. Each has:
 - `latest/` — the newest version itself, not a copy. A `latest/VERSION`
   marker states which version it is (the pitch deck's latest is v0.2
   until a newer deck is written; the configuration manual's latest is
-  v0.4.0).
+  v0.5.0).
 - Frozen prior-version folders (`v0.1/`, `v0.2/`, …) — never edited.
 - `CHANGES.md` — what changed as versions increment.
 

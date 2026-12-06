@@ -5,7 +5,7 @@ The current work queue for ℂacheℝefresh's AI-Paladin, so any tool
 Shared conventions are in [AGENTS.md](AGENTS.md). Update this file
 when the queue changes.
 
-Last updated: 2026-11-29, America/New_York.
+Last updated: 2026-11-30, America/New_York.
 
 Agents do not merge pull requests and do not publish packages. Rob
 reviews and merges, and only Rob uploads to TestPyPI, PyPI, a PPA or
@@ -55,9 +55,9 @@ the VS Code Marketplace.
 - Branch names for new work: `feature/...` or `bugfix/...` only,
   cut from `development`. Rob always merges, using the ruleset
   bypass checkbox when required.
-- Version: `0.4.0` (root `VERSION` file) on `feature/v0.4.0`;
-  `development` and `sanctuary` are still at `0.3.0` until that branch
-  is merged.
+- Version: `0.5.0` (root `VERSION` file) on `feature/v0.5.0`;
+  `development` and `sanctuary` are at `0.4.0`, which is released, until
+  that branch is merged. See (j).
 - v0.4.0 work: branch `feature/v0.4.0`, cut from `development`,
   committed locally by Claude Code on 2026-11-29 (nine steps: hardware
   probe and fit; per-bot models and sliders; the US-only model rule;
@@ -245,6 +245,36 @@ not new code, unless it fails.
    patterns added to `security/policies/commands.yaml`
    (`ai-paladin setup`, `ollama pull`).
 
+### (e3) Package log and vulnerability panel (v0.5.0), install guard (v0.6.0)
+
+**The v0.5.0 part is built (2026-11-30); see (j).** The install guard
+(v0.6.0) is planned, not built. The plan and its todo lists are
+`ai-paladin/docs/ROADMAP.md` section 10. The matching GitHub issue text is
+`DISTRIBUTION/ISSUE_package_log_and_cves.md`.
+
+Decided by Rob on 2026-11-29: v0.5.0 logs and scans and does not block
+an install; the install guard (a toggle defaulting to block, a
+severity drop-down, the same for system packages) is v0.6.0. All four
+scan scopes are on by default and each has a switch. System findings
+count only when a fix exists, and the top bar shows project and system
+scores side by side.
+
+Decided by Rob on 2026-11-30:
+
+- What the scan sends, by posture: off-grid sends nothing to OSV.dev;
+  sovereign queries only when `api.osv.dev` is on
+  `internet_access.allow_domains`; slow, fast and superfast query
+  normally. One function decides it (`osv_query_allowed()`), and the
+  README must say what is sent and when nothing is.
+- Sovereign does not block `ai-paladin setup` or model downloads (still
+  confirmed, audited and logged). Off-grid stays loopback only. Built:
+  task S1.
+- The offline vulnerability database was raised again: deferred to a
+  later release, not yet confirmed by Rob.
+
+Still tabled: three install-guard questions (ask when v0.6.0 work
+begins). The working answers in the plan are recommendations only.
+
 ### (f) Ubuntu PPA
 
 After the VS Code work, add Debian packaging on its own `feature/`
@@ -265,6 +295,9 @@ status checks on the rulesets that protect `sanctuary` and
 - `tests (Python 3.13)`
 - `wheel installs into a clean venv (Python 3.12)`
 - `wheel installs into a clean venv (Python 3.13)`
+- `live vulnerability alert (OSV.dev)` (from v0.5.0). It reaches the real
+  database, so it can fail when OSV.dev is unreachable; Rob decides
+  whether to make it required or only watched.
 
 Do not add these on web-os. Rob merges with the bypass checkbox
 until the checks are in place, and can still bypass afterwards as
@@ -320,6 +353,124 @@ Two things to watch:
   `prerelease=rc1`, never a `VERSION` change. Do not pass
   `prerelease` on a tag.
 
+### (j) v0.5.0: postures, package log, vulnerability scan (built; PR to open)
+
+**Built 2026-11-30 by Claude Code on `feature/v0.5.0`** (cut from
+`development` after PR #26, the postures, was merged). `VERSION` is 0.5.0.
+What is in it: `CHANGELOG.md` 0.5.0. The plan it was built from, with a
+note on each step that was built differently: `ai-paladin/docs/ROADMAP.md`
+section 10. The work is six feature branches merged into `feature/v0.5.0`
+(local merges, each a merge commit):
+
+| Branch | Roadmap steps |
+|---|---|
+| `feature/v0.5.0-sovereign-allows-setup` | S1 |
+| `feature/v0.5.0-package-log` | 1 to 5 |
+| `feature/v0.5.0-cve-scan` | 6 to 9 |
+| `feature/v0.5.0-system-packages` | 13a to 13c |
+| `feature/v0.5.0-vulnerabilities-panel` | 10 to 13, 13e, 13f |
+| `feature/v0.5.0-docs-version` | 14, 15, version 0.5.0, manual v0.5.0 |
+
+**Next steps**
+
+| # | Step | Who |
+|---|---|---|
+| 1 | Push `feature/v0.5.0` (the six branches need not be pushed; their commits are in it) | Rob |
+| 2 | Open one PR, `feature/v0.5.0` into `development`. Label `v0.5.0 release target`; first line `Release target: v0.5.0`. Summarise from `CHANGELOG.md` 0.5.0 and list the gate changes below | Grok bot (or Rob) |
+| 3 | Review, CI green, merge | Rob |
+| 4 | Release as for v0.4.0, item (i): cut `release/v0.5.0`, TestPyPI, the clean Ubuntu machine, `sanctuary`, tag `v0.5.0` | Rob |
+
+**Gate changes for Rob's review** (agents do not approve their own gate
+changes):
+
+1. `router/policy.yaml`: the new `vulnerability_scan` section (with
+   `system_packages`) and the `vulns` notification topic. Nothing existing
+   was changed.
+2. `ai_paladin/hook.py`: after it has decided, the hook writes the package
+   log; for a pinned version it asks the running router what is known
+   (loopback, its own single-purpose token) and writes the answer on the
+   log line; `system_packages.log: false` stops system install lines. The
+   decision does not change, and tests compare decisions with and without
+   all of it. The new modules it runs were added to the hook's guarded
+   code (`HOOK_CODE`).
+3. `ai_paladin/server/downloads.py`, `setup_flow.py`, `setup_cmd.py`
+   (task S1): sovereign no longer refuses setup or a model download; only
+   off-grid does.
+
+**Built differently from the plan** (each is on its todo line in the
+ROADMAP):
+
+- Resolved versions are read back at the hook's next call, or by the
+  router, not through a PostToolUse entry. The installer and the uninstall
+  manifest are untouched, and an existing install needs no `--install`.
+- The scan's per-machine settings are in their own file,
+  `vulnerability_scan.yaml`, not `local_models.yaml`.
+- `would_block_at` is a list of the `max_allowed` levels at which the
+  v0.6.0 guard would refuse the install, so each candidate default can be
+  counted from the log.
+- System packages are scanned on Debian, Ubuntu, Alpine, Rocky Linux and
+  AlmaLinux only. Red Hat, SUSE, openSUSE, Fedora and Arch are reported as
+  "not scanned on this distribution". dpkg and apk are read from their
+  database files; only RPM runs a query.
+- Two database records for the same flaw in the same package (sharing a
+  CVE number) are shown as one finding.
+
+**Checked, and how**
+
+- 552 tests pass (2 skipped, as before), with OSV.dev, package managers
+  and Ollama stood in for; the extension's 17 node tests pass; the wheel
+  installs into a clean venv.
+- The dashboard was looked at as headless screenshots with sample data,
+  in a network namespace with no outside network.
+- One live lookup against OSV.dev, from a script, with two public package
+  names in a throwaway project and the own-environment and system scopes
+  off: the chip showed `CVE 9.8 critical`, and after the worst package was
+  moved to its fixed version it dropped to `CVE 7.5 high`.
+
+**Tried on Rob's machine, 2026-11-30** (Ubuntu 24.04, everything on).
+The first real scan found two defects, both fixed on `feature/v0.5.0`:
+the system group said "none known" with about 11,200 matched records
+unread, and 80 Ubuntu-packaged Python libraries were judged by their PyPI
+version numbers. After the fix: 80 left to the system scan, the project
+group down from 129 findings to 9 (all for the running Ollama), and the
+system records read in the background with the count shown.
+
+**Planned for v0.5.0, not built: scan depth.** After that scan Rob decided
+(2026-11-30) that the default should not send the whole system package
+list: a preference with `mod-scan` (the default: project, package log,
+AI-Paladin's own packages; no system packages) and `full-sys-scan` (weekly);
+four scan buttons; and a green "Suggest fixable" button that prepares every
+fix and applies nothing. The plan, its todo list (steps 16 to 24) and five
+open questions are in `ai-paladin/docs/ROADMAP.md` section 10, "Scan
+depth". **v0.5.0 should not be released until this is built, or Rob says
+otherwise**: as built today the system scan is still on by default.
+
+**Not checked: for Rob, on a running router**
+
+1. Open Vulnerabilities in a browser against real data: Scan now, Explore,
+   Accept and undo.
+2. **The first real scan sends this machine's package names and versions
+   to OSV.dev** (own environment and system packages are on by default).
+   That has not been run from a development session. Switch those scopes
+   off first if that is not wanted here.
+3. Suggest hardening with the on-prem model answering: the quality of the
+   advice, and the reviewed edit for a fixed version, in VS Code.
+4. The system scan on a real machine: the size of the result (a typical
+   desktop has two to three thousand packages; records are read one at a
+   time, up to 1500 per scan, so the first scan can take minutes), and the
+   Debian, Alpine, Rocky Linux and AlmaLinux readers, which were tested
+   with stand-ins only.
+5. The hook's lookup with a real Claude Code session and a running router.
+6. The VS Code status bar showing the two scores.
+
+**Tabled, to ask Rob again**
+
+- The offline vulnerability database (question 4): deferred, not yet
+  confirmed by him. An off-grid node shows only results it already has.
+- The three install-guard questions (8, 9, 10), when v0.6.0 begins. The
+  v0.5.0 package log now records `would_block_at` for each pinned install,
+  which is the evidence for the default level.
+
 ## How to run the tests
 
 From the repository root, in a virtual environment (Python 3.12 or
@@ -332,8 +483,8 @@ cd ai-paladin
 /tmp/ai-paladin-tests/bin/python -m unittest discover -s tests -v
 ```
 
-As of 2026-11-29, on `feature/v0.4.0`, that suite is **299 passed,
-2 skipped** (301 tests run). One of them,
+As of 2026-11-30, on `feature/v0.5.0`, that suite is **550 passed,
+2 skipped** (552 tests run). One of them,
 `tests/test_vscode_extension.py`, also runs the extension's
 JavaScript edit tests when `node` is installed, and skips that part
 when it is not. The skips are:
@@ -344,10 +495,8 @@ when it is not. The skips are:
   `AI_PALADIN_WHEEL_TEST=1`.
 
 The two skips should remain until Debian packaging exists and until
-you opt into the wheel job. The passed count is one higher than the
-previous suite because of an added dispatch runbook test. Confirm
-the count after you run the suite, and correct this paragraph if it
-has drifted.
+you opt into the wheel job. Confirm the count after you run the suite,
+and correct this paragraph if it has drifted.
 
 To also run the clean-venv wheel install (CI does this on Python
 3.12 and 3.13):

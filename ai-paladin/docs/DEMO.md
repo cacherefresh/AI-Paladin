@@ -26,25 +26,27 @@ cold load of the 15 GB model is ~35 s of dead air in front of an audience.
 
 Defined in [`router/policy.yaml`](../router/policy.yaml) as `invariant`,
 enforced in [`ai_paladin/router/dispatch.py`](../ai_paladin/router/dispatch.py) *before* the mode is
-consulted. The four modes only govern what happens to traffic that does
-**not** match.
+consulted. The five modes only govern what happens to traffic that does
+**not** match. Most restrictive first: `off-grid` > `sovereign` > `slow` >
+`fast` > `superfast`.
 
 | Mode | Keyword match | No match |
 |---|---|---|
-| `sovereign` — Nothing leaves this machine | on-prem, locked | on-prem; there is no reachable destination |
+| `off-grid` - Nothing leaves this process | on-prem, locked | on-prem; there is no reachable destination |
+| `sovereign` - BIG-AI blocked, web by allowlist | on-prem, locked | on-prem; BIG-AI is refused, the on-prem model reaches only `internet_access.allow_domains` hosts |
 | `slow` — Prefer on-prem | on-prem, locked | on-prem; escalation offered, never automatic |
 | `fast` — Limit on-prem to Protected Alpha IP | on-prem, locked | BIG-AI, full payload, confirm gate |
 | `superfast` — Risky | on-prem, locked | BIG-AI, **minimal** payload + disclosure window |
 
-`sovereign` is the odd one out on purpose: the other three are routing
-decisions, and it is a perimeter. It arms
+`off-grid` is the odd one out on purpose: the other four are routing
+decisions, and it is a perimeter. (Until v0.4.0 it was called `sovereign`.) It arms
 [`ai_paladin/security/egress_guard.py`](../ai_paladin/security/egress_guard.py), which refuses every
-non-loopback destination at the socket. Set `defaults.lock_mode: sovereign` in
+non-loopback destination at the socket. Set `defaults.lock_mode: off-grid` in
 `router/policy.yaml` to pin the node to it — the mode bar greys out and
 `/api/classify` returns 409 for any other mode, so a hand-rolled `curl` cannot
 get around it either.
 
-> Demonstrating the sovereign posture against a real third-party codebase —
+> Demonstrating the off-grid posture against a real third-party codebase —
 > including which windows sit inside the perimeter and which do not — has its
 > own runbook: [`DEMO_SOVEREIGN_MIXXX.md`](DEMO_SOVEREIGN_MIXXX.md).
 
@@ -97,8 +99,8 @@ The `retrieving` state fires, then the request is blocked against
 `egress.blocked` notification lands, and the model answers from local
 knowledge only — visibly stale, which is the honest cost of the perimeter.
 
-**4b. Sovereign — the posture that removes the option.**
-Click **`sovereign — Nothing leaves this machine`**. A blue *PERIMETER SEALED*
+**4b. Off-grid — the posture that removes the option.**
+Click **`off-grid - Nothing leaves this process`**. A blue *OFF-GRID*
 bar appears under the mode bar and a `posture.sealed` notification lands. Now
 send the *same* clean prompt from step 2 — the one that opened the egress gate:
 
@@ -108,7 +110,7 @@ No gate, no disclosure window, no choice to get wrong. It runs on-prem, and
 the routing card says why: *no destination outside this machine is reachable*.
 
 The line that lands with a security buyer: **in `slow` mode a human decides
-not to send it; in `sovereign` there is nothing to decide.** BIG-AI is not
+not to send it; in `off-grid` there is nothing to decide.** BIG-AI is not
 declined — it is unreachable.
 
 Two things worth showing if they push:
@@ -125,8 +127,18 @@ Two things worth showing if they push:
 
 State the limit out loud, before they find it: this is a process-level guard
 covering every socket the router opens, **not a host firewall**. It is
-fail-closed and demonstrable; it is not an air gap. See
+fail-closed and demonstrable; it is not physical network isolation. See
 [`docs/ROADMAP.md` §5](ROADMAP.md) for the LAN-scoped ring that comes next.
+
+**4c. Sovereign: BIG-AI blocked, the web by allowlist.** Click
+**`sovereign - BIG-AI blocked, web by allowlist`**. The bar reads
+*SOVEREIGN · BIG-AI BLOCKED* and shows the hosts on
+`internet_access.allow_domains`. With the shipped empty list no host may be
+reached, so the on-prem model runs with internet access off. Add a host to
+`allow_domains` in your settings-folder `policy.yaml`, reload, and the
+on-prem model's chosen setting (read-only or read/write) works for that host
+only; any other host, and BIG-AI, is refused. The keyword gate still blocks
+a protected term inside a URL or form field.
 
 **5. The ledger — the slide a CFO cares about.**
 Point at the **Session ledger** card on the right rail. It has been counting
@@ -161,7 +173,7 @@ ranker; the payload staging and byte accounting; the disclosure window
 contents; the on-prem model, its output, and every latency number attached to
 it; the agent states (file reads are real; phase changes are parsed from the
 model's own stream); the notification bus and audit sinks; the egress policy
-block; the sovereign posture and its socket-level egress guard, including the
+block; the off-grid posture and its socket-level egress guard, including the
 boot self-test that proves it blocks.
 
 **Not real:** the BIG-AI response. This node has no `ANTHROPIC_API_KEY`, so
@@ -201,8 +213,8 @@ JSONL sink. Swapping it for NATS/Kafka is an adapter change.
 
 ```
 router/keywords.yaml                 the gate: protected terms, paths, exclusions
-router/policy.yaml                   the invariant + the four postures + lock_mode
-ai_paladin/security/egress_guard.py  socket-level egress enforcement for `sovereign`
+router/policy.yaml                   the invariant + the five postures + lock_mode
+ai_paladin/security/egress_guard.py  socket-level egress enforcement for `off-grid`
 ai_paladin/router/rules.py           matching (MVP exact; fuzzy stubbed for post-MVP)
 ai_paladin/router/classifier.py      corpus index, IDF ranking, payload slicing
 ai_paladin/router/dispatch.py        the routing decision

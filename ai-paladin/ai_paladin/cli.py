@@ -41,15 +41,40 @@ import sys
 from ai_paladin import __version__, installs
 
 
+HELP_EPILOG = """\
+commands:
+  ai-paladin --version        print the version (ai-paladin %s)
+  ai-paladin --help           this help
+  ai-paladin-hook --status    where the Claude Code hook is installed, and
+                              any paused sessions
+  ai-paladin doctor           this machine's CPU, RAM, GPU and disk, whether
+                              Ollama is installed and answering, and the
+                              model each bot would use
+  ai-paladin setup --dry-run  show what setup would do; downloads nothing
+  ai-paladin setup            the same, for real: say yes to each step. It
+                              installs Ollama in your home folder without
+                              sudo, then the recommended models. With a
+                              screen it opens the setup window; add
+                              --terminal to answer in the terminal instead
+  ai-paladin                  start the router
+
+other commands:
+  ai-paladin models           list the catalog and what is installed
+  ai-paladin models add       add your own model
+  ai-paladin uninstall        run this first, then 'pip uninstall ai-paladin'.
+                              It removes the hooks AI-Paladin added outside
+                              Python, and only those; a plain pip uninstall
+                              leaves them behind.
+""" % __version__
+
+
 def _parse(argv):
     ap = argparse.ArgumentParser(
         prog="ai-paladin",
         description="ℂacheℝefresh's AI-Paladin router: keeps protected work "
-                    "on-prem, enforced by the router rather than by a prompt.",
-        epilog="To remove AI-Paladin: run 'ai-paladin uninstall' first (it "
-               "removes the hooks AI-Paladin added outside Python, and only "
-               "those), then 'pip uninstall ai-paladin'. A plain pip "
-               "uninstall leaves the hooks behind.")
+                    "on-prem,\nenforced by the router rather than by a prompt.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=HELP_EPILOG)
     ap.add_argument("--demo", action="store_true",
                     help="use the repo's config/ and logs/ folders "
                          "(the demo overlay and in-repo audit logs)")
@@ -93,6 +118,27 @@ def _where() -> int:
         print("  WEAKENED     %s" % w)
     for note in rep["notes"]:
         print("  note         %s" % note)
+    # Postures, most restrictive first, as this node will read them: a
+    # pre-v0.5.0 'sovereign' read as 'off-grid', then policy.local.yaml,
+    # which can only narrow (ai_paladin/router/postures.py).
+    from ai_paladin.router import postures
+    local = paths.user_config(postures.LOCAL_FILE)
+    print("  %-21s %-12s %s  %s"
+          % (postures.LOCAL_FILE,
+             "user (narrow)" if os.path.isfile(local) else "none",
+             config_layers.sha256_short(local) if os.path.isfile(local)
+             else "-" * 12, local))
+    policy, _ = config_layers.load_whole("policy.yaml")
+    policy, prep = postures.prepare(policy, local)
+    ids = [m.get("id") for m in policy.get("modes") or []]
+    print("postures       %s" % " > ".join(m for m in postures.ORDER
+                                           if m in ids))
+    d = policy.get("defaults") or {}
+    print("  start %s, pinned %s" % (d.get("mode"), d.get("lock_mode") or "no"))
+    for m in prep["migrated"]:
+        print("  MIGRATED     %s" % m)
+    for c in prep["local_changes"]:
+        print("  narrowed     %s" % c)
     return 0
 
 
@@ -444,8 +490,9 @@ def main(argv=None) -> int:
             return _where()
         from ai_paladin.server import app
     except OverlayError as exc:
-        print("ai-paladin: refusing to start - your keywords overlay cannot be "
-              "applied:\n  %s" % exc, file=sys.stderr)
+        print("ai-paladin: refusing to start - your keywords overlay or "
+              "policy.local.yaml cannot be applied:\n  %s" % exc,
+              file=sys.stderr)
         return 2
     app.main()
     return 0

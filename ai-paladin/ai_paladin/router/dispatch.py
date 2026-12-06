@@ -10,6 +10,7 @@ from dataclasses import dataclass, field, asdict
 from datetime import datetime, timezone
 from typing import Dict, List, Optional
 
+from ai_paladin.router import postures
 from ai_paladin.router.classifier import (Classification, Config, minimal_slice,
                                rank_relevant_files)
 
@@ -34,6 +35,7 @@ class Decision:
     staged: dict = field(default_factory=dict)
     escalation_offered: bool = False
     sealed: bool = False        # decided under a posture with no egress path
+    bigai_blocked: bool = False # decided under a posture with no BIG-AI leg
     posture: str = ""           # mode.posture, e.g. 'sealed'
     withheld_bytes: int = 0     # what WOULD have left, had the gate not fired
     created_at: str = field(default_factory=now_iso)
@@ -52,11 +54,15 @@ def decide(prompt: str, mode_id: str, cfg: Config, corpus_id: str = "alpha-ip",
       3. apply the posture        (no network)
       4. only then consider mode  (may open a socket)
     """
+    mode_id = postures.resolve(mode_id, cfg.modes)
     mode = cfg.modes.get(mode_id) or cfg.modes.get("slow")
     task_id = "task-" + uuid.uuid4().hex[:10]
     # A sealed posture is a property of the mode, not of its id, so a future
     # LAN-scoped posture inherits this path without touching the dispatcher.
     sealed = bool(mode.get("seal_egress"))
+    # sovereign: BIG-AI is not a destination, but the on-prem model's own
+    # internet access is still honoured (ai_paladin/router/postures.py).
+    no_bigai = sealed or bool(mode.get("block_bigai"))
 
     # --- Step 1: what would travel with this prompt? -----------------------
     # Rank first, so protected files are caught even if the prompt is clean.
@@ -83,6 +89,7 @@ def decide(prompt: str, mode_id: str, cfg: Config, corpus_id: str = "alpha-ip",
                     ", ".join(repr(t) for t in terms)),
             locked=True,
             sealed=sealed,
+            bigai_blocked=no_bigai,
             posture=mode.get("posture", ""),
             mode=mode["id"],
             severity=cls.severity,
@@ -112,7 +119,35 @@ def decide(prompt: str, mode_id: str, cfg: Config, corpus_id: str = "alpha-ip",
             reason=reason,
             locked=True,
             sealed=True,
+            bigai_blocked=True,
             posture=mode.get("posture", "sealed"),
+            mode=mode["id"],
+            severity=cls.severity,
+            classification=cls.to_dict(),
+            requires_confirmation=False,
+            escalation_offered=False,
+            egress_payload="none",
+        )
+
+    # --- Step 4b: BIG-AI blocked (sovereign). Nothing goes to BIG-AI; the
+    # on-prem model's internet access is decided later, by its own setting
+    # and internet_access.allow_domains.
+    if no_bigai:
+        reason = ("Posture '%s' blocks BIG-AI: executed on-prem. The on-prem "
+                  "model's internet access applies, limited to "
+                  "internet_access.allow_domains." % mode["id"])
+        if user_requested_escalation:
+            reason = ("Escalation requested, but posture '%s' blocks BIG-AI. "
+                      "Executed on-prem." % mode["id"])
+        return Decision(
+            task_id=task_id,
+            tier="local",
+            target="onprem",
+            reason=reason,
+            locked=True,
+            sealed=False,
+            bigai_blocked=True,
+            posture=mode.get("posture", "bigai-blocked"),
             mode=mode["id"],
             severity=cls.severity,
             classification=cls.to_dict(),

@@ -17,7 +17,8 @@ The catalog itself is `models/catalog.yaml`.
   is counted as US by the owner's decision; its entry says so.
 - **A model is never downloaded unasked.** Pulling is egress. A missing
   model has a Download button; the download starts only after a person
-  confirms that one model, and never while the sovereign posture is armed.
+  confirms that one model, and never while the off-grid posture is armed
+  (sovereign allows it, with the same confirmation).
   `ai-paladin setup` offers the same in a terminal.
 - Every entry states which bots may use it (`roles`): `sentry` needs an
   embedding model with a measured `sentry_threshold`; `clerk` wants a small,
@@ -104,12 +105,12 @@ before and after, and keep whichever is faster.
 - **Models.** `ollama pull <tag>` for each tag in the catalog you want.
   `ai-paladin models` lists them and what is installed.
 
-### Air-gapped machines
+### Offline machines
 
 Pull on a connected machine, then copy the model store across
 (`~/.ollama/models`, or `/usr/share/ollama/.ollama/models` for a system
 service). Nothing in AI-Paladin needs the internet once Ollama and the
-models are in place, and a node pinned to the sovereign posture downloads
+models are in place, and a node pinned to the off-grid posture downloads
 nothing.
 
 ## Your own models

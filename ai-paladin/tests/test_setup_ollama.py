@@ -144,12 +144,27 @@ class InstallTests(unittest.TestCase):
         self.assertIn("zstd", self.out.getvalue())
 
     def test_sealed_node_is_detected_from_policy(self):
+        # A pre-v0.5.0 policy (no posture_schema): its sealed 'sovereign'
+        # is read as 'off-grid', and still downloads nothing.
         modes = [{"id": "sovereign", "seal_egress": True}, {"id": "slow"}]
         self.assertEqual(setup_cmd.sealed_by_policy(
-            {"defaults": {"lock_mode": "sovereign"}, "modes": modes}), "sovereign")
+            {"defaults": {"lock_mode": "sovereign"}, "modes": modes}), "off-grid")
         self.assertIsNone(setup_cmd.sealed_by_policy(
             {"defaults": {"lock_mode": "slow"}, "modes": modes}))
         self.assertIsNone(setup_cmd.sealed_by_policy({"modes": modes}))
+
+    def test_v050_only_off_grid_downloads_nothing(self):
+        # Decision (Rob, 2026-11-30): sovereign does not block setup.
+        modes = [{"id": "off-grid", "seal_egress": True},
+                 {"id": "sovereign", "block_bigai": True}, {"id": "slow"}]
+
+        def pinned(lock):
+            return setup_cmd.sealed_by_policy(
+                {"posture_schema": 2, "defaults": {"lock_mode": lock},
+                 "modes": modes})
+        self.assertEqual(pinned("off-grid"), "off-grid")
+        self.assertIsNone(pinned("sovereign"))
+        self.assertIsNone(pinned("slow"))
 
 
 class OllamaServiceTests(unittest.TestCase):

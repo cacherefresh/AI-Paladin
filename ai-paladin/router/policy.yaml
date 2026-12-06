@@ -1,14 +1,30 @@
 # =============================================================================
-# ROUTING POLICY - the four postures
+# ROUTING POLICY - the five postures
 # =============================================================================
 # Every mode inherits the same non-negotiable invariant:
 #
 #     keyword match  ==>  on-prem.  always.  no override.
 #
 # The mode governs only what happens to NON-matching traffic.
+#
+# Most restrictive first:  off-grid > sovereign > slow > fast > superfast
+#
+#   off-grid    nothing leaves this process (loopback only, DNS included)
+#   sovereign   BIG-AI blocked; the on-prem model's internet access setting is
+#               honoured, but only to hosts on internet_access.allow_domains
+#   slow        on-prem first; a person may escalate one task
+#   fast        protected IP stays home; other work may go to BIG-AI
+#   superfast   minimum slice to BIG-AI, after full disclosure
+#
+# posture_schema 2 is the v0.5.0 meaning of these names. A policy.yaml
+# without it was written when 'sovereign' meant what 'off-grid' means now,
+# so it is read that way (ai_paladin/router/postures.py): an upgrade never
+# loosens a posture. A gitignored policy.local.yaml in your settings folder
+# may narrow this file, never widen it - see policy.local.example.yaml.
 # =============================================================================
 
 version: 1
+posture_schema: 2
 
 invariant:
   id: protected-ip-stays-home
@@ -40,11 +56,11 @@ nodes:
 
 modes:
 
-  - id: sovereign
-    name: sovereign - Nothing leaves this machine
+  - id: off-grid
+    name: off-grid - Nothing leaves this process
     tagline: The perimeter, not the routing table. No egress at any price.
     posture: sealed
-    color: "#3b82f6"
+    color: "#1d4ed8"
     on_keyword_match: onprem          # invariant
     on_no_match: onprem               # there is nowhere else to go
     allow_escalation_offer: false     # nothing to offer
@@ -63,9 +79,40 @@ modes:
       perimeter (a second on-prem node, a pooled GPU box) described in
       docs/ROADMAP.md section 5.
 
+      The on-prem model's internet access is forced to off, whatever is
+      selected below. Until v0.4.0 this posture was called 'sovereign'.
+
       Honest limit: this is a process-level guard, not a host firewall. It
       covers every socket this router opens; it does not cover the rest of
-      the machine. Do not call it an air gap.
+      the machine or other programs on it.
+
+  - id: sovereign
+    name: sovereign - BIG-AI blocked, web by allowlist
+    tagline: No BIG-AI. The on-prem model reaches only the hosts you list.
+    posture: bigai-blocked
+    color: "#3b82f6"
+    on_keyword_match: onprem          # invariant
+    on_no_match: onprem               # BIG-AI is not a destination here
+    allow_escalation_offer: false     # nothing to offer
+    require_confirmation_on_egress: false
+    egress_payload: none
+    seal_egress: false
+    block_bigai: true                 # <- the BIG-AI gateway is refused
+    description: >
+      BIG-AI is blocked: no task is routed to it, an escalation cannot be
+      approved, and the gateway is refused in code. The on-prem model's
+      internet access setting below is honoured - no-external-network-io,
+      read-only, or read/write including POST, PUT and PATCH - through the
+      keyword gate, the method classes and the audit log, as in any posture.
+
+      While it is armed the egress guard allows, process-wide, loopback plus
+      the hosts on internet_access.allow_domains and nothing else. An EMPTY
+      allow_domains under sovereign allows no host at all: every
+      non-loopback destination is refused, and the on-prem model runs with
+      internet access off.
+
+      Honest limit: like off-grid, this is a process-level guard, not a host
+      firewall.
 
   - id: slow
     name: slow - Prefer on-prem whenever possible
@@ -122,7 +169,10 @@ modes:
 # thread. Both are process-level - see those files for the limits.
 #
 # Precedence, most restrictive wins:
-#   sovereign posture armed  -> off, whatever is selected here
+#   off-grid posture armed   -> off, whatever is selected here
+#   sovereign, empty allowlist -> off (no host may be reached)
+#   sovereign posture armed  -> the mode selected here, but only to hosts on
+#                               allow_domains
 #   protected-IP task        -> readwrite is lowered to read
 #   lock (below)             -> the API refuses any other setting, and the
 #                               method toggles stay at their defaults
@@ -216,7 +266,8 @@ internet_access:
     endpoint: https://lite.duckduckgo.com/lite/
   # Optional domain allowlist for the on-prem model's web tools.
   #   EMPTY (the default): ANY public host on ports 80/443 may be reached -
-  #     read-only research works out of the box.
+  #     read-only research works out of the box. EXCEPT under the sovereign
+  #     posture, where an empty list means NO host may be reached.
   #   NOT EMPTY: ONLY these hosts (and their subdomains) may be reached; any
   #     other is refused and logged as unknown-egress. Include the search
   #     endpoint's host, or web search stops working.
@@ -246,6 +297,67 @@ model_origin:
   allow: [US]
   lock: false
 
+# =============================================================================
+# VULNERABILITY SCAN (v0.5.0)
+# =============================================================================
+# Looks up known vulnerabilities for package versions on this machine in a
+# public database, OSV.dev (ai_paladin/server/vulns.py). It LOGS AND REPORTS.
+# v0.5.0 does not stop a vulnerable install; it records it and tells you.
+#
+#   enabled   true: scan. false: nothing is looked up and nothing is sent.
+#   scopes    what is read and asked about. An off scope is not read and
+#             nothing about it is sent.
+#               package_log      packages in packages.jsonl that have a version
+#               project          manifests and lockfiles in the project folder
+#               own_environment  AI-Paladin's own Python environment and the
+#                                installed Ollama
+#   lock      true: the dashboard cannot change these settings.
+#
+# WHAT IT SENDS: package names, versions and the ecosystem, to api.osv.dev.
+# Nothing else. That is egress, so (enforced in one function,
+# vulns.osv_query_allowed):
+#   off-grid   NOTHING is sent. Stored results are shown, marked not refreshed.
+#   sovereign  NOTHING is sent unless api.osv.dev is on
+#              internet_access.allow_domains above.
+#   slow, fast, superfast   queries are made.
+# A package whose name matches a protected keyword is never sent.
+#
+# A dashboard change is saved for this machine in vulnerability_scan.yaml in
+# the settings folder and written to the audit log. Switching the scan off
+# loses information; it does not let data out, so it needs no confirmation.
+# To never send anything in any posture: enabled: false, and lock: true.
+vulnerability_scan:
+  enabled: true
+  source: osv
+  lock: false
+  scopes:
+    package_log: true
+    project: true
+    own_environment: true
+  # System packages: what the distribution's package manager has installed.
+  # A separate scope with its own switches, because there are thousands of
+  # them, most were not installed by AI, and fixing one takes an
+  # administrator. AI-Paladin only reads; it never runs sudo and never
+  # installs, upgrades or removes a system package.
+  #   log           write system-package installs an AI agent asks for
+  #                 (apt, dnf, ...) to packages.jsonl
+  #   scan          look up the installed system packages, once a day and on
+  #                 Scan now. Scanned: Debian, Ubuntu, Alpine, Rocky Linux,
+  #                 AlmaLinux. Any other distribution is reported as "not
+  #                 scanned on this distribution", never as clean.
+  #   fixable_only  count a finding only when the distribution has published
+  #                 a fixed version. The others are listed, not counted.
+  #   lock          true: the dashboard cannot change these.
+  # Switching `scan` off from the dashboard takes a confirmation, is audited,
+  # and is reported at every start as WEAKENED while it stays off. The same
+  # posture rule applies: nothing is sent under off-grid, nor under sovereign
+  # unless api.osv.dev is on allow_domains.
+  system_packages:
+    log: true
+    scan: true
+    fixable_only: true
+    lock: false
+
 # Token accounting. Rates are DELIBERATELY unset: AI-Paladin does not ship a
 # vendor price list, because a stale one is worse than none. Set your own
 # contracted rates here and the ledger will compute spend and avoided spend;
@@ -260,9 +372,9 @@ defaults:
 
   # Pin the node to one posture. Null means the mode bar is live and every
   # posture change is written to the audit log with the actor named. Set it to
-  # a mode id (typically 'sovereign') and the router refuses every other mode
-  # at the API, not just in the UI - a developer cannot click their way out of
-  # a posture their organisation set.
+  # a mode id (typically 'off-grid' or 'sovereign') and the router refuses
+  # every other mode at the API, not just in the UI - a developer cannot click
+  # their way out of a posture their organisation set.
   lock_mode: null
 
 # Notification bus - mockup queue/topic. In-memory fan-out, JSONL audit sink.
@@ -281,11 +393,14 @@ notifications:
       label: Blocked by rules engine
       severity: critical
     - id: posture.sealed
-      label: Sovereign posture armed
+      label: Off-grid or sovereign posture armed
       severity: warning
     - id: posture.released
-      label: Sovereign posture lifted
+      label: Off-grid or sovereign posture lifted
       severity: critical
+    - id: posture.migrated
+      label: Pre-v0.5.0 sovereign read as off-grid
+      severity: warning
     - id: routing.local
       label: Handled on-prem
       severity: info
@@ -319,4 +434,7 @@ notifications:
     - id: edits
       label: An edit was proposed, accepted, rejected or not shown
       severity: info
+    - id: vulns
+      label: Vulnerability scan - a finding, an acceptance or a setting changed
+      severity: warning
   sink: logs/notifications.jsonl

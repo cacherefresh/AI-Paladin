@@ -1,4 +1,4 @@
-<p align="center"><img src="https://raw.githubusercontent.com/cacherefresh/AI-Paladin/v0.4.0/assets/logo/ai-paladin-256-teal.gif" width="200" alt="AI-Paladin - Cache Refresh security"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/cacherefresh/AI-Paladin/v0.5.0/assets/logo/ai-paladin-256-teal.gif" width="200" alt="AI-Paladin - Cache Refresh security"></p>
 
 # AI-Paladin - An AI-Org-Router
 
@@ -60,7 +60,7 @@ setup page, and offers to install and start the router first; see
 The window and the terminal run the same steps on the same code. Every
 change goes through the router: the API token, a single-use confirmation
 for each download that shows its source and size first, and a refusal
-while the sovereign posture is armed.
+while the off-grid posture is armed.
 
 Setup is the only place anything is fetched, one confirmation per download:
 
@@ -71,7 +71,15 @@ Setup is the only place anything is fetched, one confirmation per download:
 | Models | Recommends one model per bot that fits this machine and passes the model rules below, and offers to download each. |
 
 In the terminal, `--dry-run` says what it would do and downloads nothing;
-`--yes` answers yes to everything. A node pinned to the sovereign posture downloads nothing.
+`--yes` answers yes to everything. A node pinned to the off-grid posture downloads nothing.
+
+The sovereign posture does not stop setup or a model download: it blocks
+BIG-AI and limits the on-device model's web access, and a person may still
+fetch Ollama and models, each with its confirmation. One limit: with
+sovereign armed, the Ollama archive is downloaded by the router itself, so
+the egress guard applies `internet_access.allow_domains` to it and refuses
+the download if the archive's host is not listed. Setup says so when that
+is the case. Models are fetched by Ollama, outside the router's guard.
 
 When you run `ai-paladin` and Ollama is not answering: if there is no system
 service, AI-Paladin starts Ollama itself as your user (loopback only) and
@@ -168,23 +176,45 @@ unclassified), credentials, customer data / PII, and internal
 infrastructure. The demo's own terms (nightjar, pricing engine, unreleased
 earnings, ...) live in the demo overlay, `ai-paladin/config/keywords.yaml`.
 
-### Routing posture (dashboard: the four mode cards)
+### Routing posture (dashboard: the five mode cards)
 
-Decides where work that does **not** match the keyword gate goes.
+Decides where work that does **not** match the keyword gate goes. Most
+restrictive first: `off-grid` > `sovereign` > `slow` > `fast` > `superfast`.
 
-| Posture | Non-matching work goes to | Before anything leaves |
-|---|---|---|
-| `sovereign` | on-prem - nowhere else is reachable | Nothing can leave: the egress guard refuses every non-loopback connection, DNS included |
-| `slow` (default) | on-prem; escalation is an opt-in | A human confirms |
-| `fast` | BIG-AI | A human confirms |
-| `superfast` | BIG-AI, minimal payload | A human confirms, after a disclosure window itemises every byte |
+| Posture | Non-matching work goes to | On-prem model's internet access | Before anything leaves |
+|---|---|---|---|
+| `off-grid` | on-prem - nowhere else is reachable | forced off | Nothing can leave: the egress guard refuses every non-loopback connection, DNS included |
+| `sovereign` | on-prem - BIG-AI is blocked | as selected (off, read-only, read/write), only to hosts on `internet_access.allow_domains`; an empty list allows no host | BIG-AI is refused at routing, at approval and at the gateway; the egress guard allows loopback plus the listed hosts |
+| `slow` (default) | on-prem; escalation is an opt-in | as selected | A human confirms |
+| `fast` | BIG-AI | as selected | A human confirms |
+| `superfast` | BIG-AI, minimal payload | as selected | A human confirms, after a disclosure window itemises every byte |
 
 In `router/policy.yaml`: `defaults.mode` sets the starting posture, and
-`defaults.lock_mode: sovereign` (or any mode id) pins it - the mode bar greys
+`defaults.lock_mode: off-grid` (or any mode id) pins it - the mode bar greys
 out and the API refuses every other posture. Every posture change is
-audited; lifting `sovereign` is logged as critical. The egress guard is
-**process-level**: it covers every socket the router opens, not the rest of
-the machine. It is not a host firewall and not an air gap.
+audited; lifting `off-grid` or `sovereign` is logged as critical. The egress
+guard is **process-level**: it covers every socket the router opens, not the
+rest of the machine. It is not a host firewall and not physical network
+isolation.
+
+**Upgrading from v0.4.0 or earlier.** Until v0.4.0, `sovereign` meant what
+`off-grid` means now. A `policy.yaml` in your settings folder without
+`posture_schema: 2` is read the old way: its `sovereign` mode, and
+`lock_mode: sovereign` or `mode: sovereign`, become `off-grid`, so an
+upgrade never loosens a posture. The file is not rewritten; every boot logs
+the migration (topic `posture.migrated`) until you update it. The new
+`sovereign` is only ever an explicit choice: a `posture_schema: 2` file, or
+a click in the mode bar, both audited.
+
+**`policy.local.yaml`: one machine's stricter settings.** A file of that
+name in your settings folder (`ai-paladin --where` prints it) may narrow
+`policy.yaml`, never widen it: pin a stricter posture, start stricter,
+lower internet access, filter `allow_domains` further, or lower a limit.
+Anything that would widen, or an unknown key, stops the router from
+starting. It is gitignored, so real host names stay out of a public
+repository; `router/policy.local.example.yaml` is a commented example with
+placeholder names only. Nothing about it depends on a particular firewall,
+or on having one.
 
 ### Dashboard layout
 
@@ -193,11 +223,13 @@ Two menus fold away so the chat has the room while you work:
 | Menu | Where | What is in it |
 |---|---|---|
 | **Settings** | drops down from the top | Posture, internet access, the model rules, a row per bot, the model list, add a model, this machine's hardware |
+| **Vulnerabilities** | drops down from the top | Known vulnerabilities in what was installed, worst first, in two groups (project and AI-installed, system), with links to each record; Scan now; the recent package log |
 | **Metrics** | the right-hand bar; folds to a strip | Node states, latency, the session ledger, K/V cache saving, each bot's resources, and the full path of every audit file |
 
-Both can be open at once or both closed, and the browser remembers. The
-current posture stays visible in the header. `/?open=settings,metrics` opens
-them from a link.
+Any of them can be open or closed, and the browser remembers. The current
+posture and the vulnerability chip stay visible in the header.
+`/?open=settings,metrics` opens menus from a link
+(`/?open=vulnerabilities` for the new one).
 
 ### Bots and their models (Settings > Bots)
 
@@ -279,8 +311,9 @@ Models are never downloaded unasked:
 
 - The download starts only after you confirm that one model; the dialog
   states its size and that it comes from the Ollama registry.
-- It is refused while the sovereign posture is armed, and for any model the
-  licence or origin rule refuses.
+- It is refused while the off-grid posture is armed, and for any model the
+  licence or origin rule refuses. Sovereign allows it, with the same
+  confirmation.
 - Start, finish, failure and every refusal are written to the audit log and
   to `metrics.jsonl`.
 
@@ -380,7 +413,9 @@ with room to spare. `gpt-oss:120b` fits only with the small ones.
 | `READ-ONLY` (default) | **RAG** - looks things up on the web; cannot write to it | GET, QUERY |
 | `READ/WRITE` | **Bot** - a RAG that can also act: forms, write APIs, sign-in | GET, QUERY, POST, PUT, PATCH, DELETE |
 
-Most restrictive wins: `sovereign` forces no-external-network-io; a task that
+Most restrictive wins: `off-grid` forces no-external-network-io; `sovereign`
+keeps the selected setting but only to hosts on `internet_access.allow_domains`
+(an empty list means off); a task that
 matched the keyword gate is lowered from read/write to read-only; and
 `internet_access.lock` pins the setting. Read/write needs a confirmation to
 switch on. The setting is **not persisted** - every restart begins at
@@ -470,7 +505,7 @@ PreToolUse hook - **only once you install it**
 | File | Enforced by | What |
 |---|---|---|
 | `commands.yaml` | hook | Blocked shell commands, including `ai-paladin setup` and `ollama pull` (a download is a person's decision); where file-writing tools may write |
-| `packages.yaml` | hook | Package installs: allowlist, pinned versions, nothing from URLs or files. Checksums and the approval queue: **not yet** |
+| `packages.yaml` | hook | Package installs: allowlist, pinned versions, nothing from URLs or files. Checksums and the approval queue: **not yet**. Since v0.5.0 the hook also writes what was asked for to the package log (below); that is a record, and changes no decision |
 | `behavioral_rules.yaml` | hook and router | credential-path-access (router: credential files are never given to the on-prem model; hook: refused), fence-probing (both), unknown-egress (router, with an allowlist), mass-file-touch, out-of-scope-path and backup-tamper (hook). extension-rewrite-spread: **not yet** |
 
 **Turning the hook on and off** is a person's job, and it does not depend on
@@ -487,6 +522,136 @@ Each rule in `behavioral_rules.yaml` says, on its own `enforced:` line,
 exactly where and how it is enforced - or that it is not. The hook is a
 tripwire, not a sandbox: it reads tool calls, not what a command does once
 it runs.
+
+### Package log (`packages.jsonl`)
+
+*Which packages came onto this machine through AI work?* The package log
+answers that, as far as AI-Paladin can see. It is an append-only file,
+`packages.jsonl`, in the log folder beside `events.jsonl`, shown in the
+**Vulnerabilities** menu and at `GET /api/packages`.
+
+| Source | How it is seen |
+|---|---|
+| A Claude Code agent | The hook, when installed, reads every Bash command and logs each package an install command asks for (`pip`, `pipx`, `uv`, `poetry`, `npm`, `pnpm`, `yarn`, `cargo`, `go get`, `gem`, `apt`, `dnf`, `yum`, `zypper`, `apk`, `pacman`, `brew`, `snap`, `flatpak`), with the hook's own verdict: `allowed` or `blocked` |
+| The on-prem model | It cannot run commands. A reviewed edit that changes a dependency file (`requirements.txt`, `pyproject.toml`, `package.json`, a lockfile, ...) is logged when proposed and again when you accept or reject it |
+| Setup | Ollama and the models you confirmed |
+
+What it does **not** cover: a person typing `pip install` in a terminal, a
+package a program fetches for itself, and anything on another machine. A
+logged command is a **request**, not proof of what was installed: when a
+command gives no exact version, the version is read back from disk
+afterwards (no package manager is run) and written as a `resolved` line,
+where it can be found. The log does not change what the hook decides, and
+the hook is a guardrail, not a security boundary.
+
+### Vulnerability scan (`vulnerability_scan` in `router/policy.yaml`)
+
+*How exposed are we right now, and what do we do about the worst one?* The
+scan looks up the package versions on this machine in OSV.dev, a public
+vulnerability database, and shows what is known.
+
+**v0.5.0 does not stop a vulnerable install; it records it and tells you.**
+An install an AI agent asks for that carries a known vulnerability is
+logged with its score and raises a warning; it still happens. Blocking is
+planned for v0.6.0.
+
+> **What the vulnerability scan sends, and when it sends nothing.** To
+> look up known vulnerabilities, AI-Paladin sends package names, versions
+> and the ecosystem or distribution release to OSV.dev. It sends nothing
+> else: no file contents, no paths, no project name, and no package whose
+> name matches a protected keyword. It is on by default and each scope
+> (package log, project folder, AI-Paladin's own environment, system
+> packages) has its own switch. **In the off-grid posture it sends
+> nothing to anyone. In the sovereign posture it sends nothing unless
+> `api.osv.dev` is on `internet_access.allow_domains`.** When it sends
+> nothing, it shows the last results it has, marked as not refreshed. To
+> never send anything, switch the scan off in Settings or set
+> `vulnerability_scan.enabled: false` in `policy.yaml`.
+
+That promise covers what the router sends. An AI agent's own `pip install`
+reaches the internet from outside the router's process; under off-grid and
+sovereign, stopping that is the host firewall's job.
+
+| Scope | Setting | Default | What is read |
+|---|---|---|---|
+| Package log | `scopes.package_log` | on | Entries in `packages.jsonl` that have a version |
+| Project | `scopes.project` | on | Manifests and lockfiles in the registered project folder |
+| Own environment | `scopes.own_environment` | on | AI-Paladin's own Python packages and the running Ollama's version |
+| System packages | `system_packages.scan` | on | What the distribution's package manager has installed |
+
+A scope that is off is not read, and nothing about it is sent. `lock: true`
+removes the dashboard controls. A dashboard change is saved for this
+machine in `vulnerability_scan.yaml` in your settings folder and written to
+the audit log.
+
+**When it runs.** A full scan runs when the router starts, when the
+package list has changed, and when you press **Scan now**; by itself never
+more than once an hour (system packages: once a day).
+
+**New arrivals are looked up at once.** While you code with an AI,
+packages arrive all the time. Within a few seconds of a new line in the
+package log, or of a dependency file in the project changing (a
+`package-lock.json` that grew), the router asks about the versions it has
+not seen before, and only those. That is not held to the hourly limit,
+because it sends just the new names; the posture rule still comes first.
+You are told when it makes things worse:
+
+- when the project's worst known score **rises**: "Vulnerabilities just
+  got worse: 9.8 critical, was 6.1 medium", naming the package that did
+  it and its fixed version;
+- for any other new high or critical finding.
+
+It appears as a card in the chat, the chip in the top bar pulses, it goes
+in the notifications, and VS Code shows a warning. New low and medium
+findings just appear in the list. Under off-grid, or sovereign without
+`api.osv.dev` allowed, new arrivals wait as "not checked".
+
+**The score.** Each finding carries the CVSS base score (0.0 to 10.0)
+calculated from the vector in the record, and its band (low, medium, high,
+critical). A record that only states a rating gets the band and no number,
+labelled with whose rating it is. A record with neither is "unscored".
+Nothing is guessed. The top bar shows the highest score among open
+project findings (`CVE 9.1 critical`); the system summary is beside it
+when the Vulnerabilities panel is open (`system 7.8 high`). Every colour
+comes with its word.
+
+**Accepting a finding.** A finding stops counting when a rescan no longer
+matches (you upgraded or removed the package), or when a person marks it
+*accepted* or *not applicable* with a written reason. That is audited,
+stays in the list with who and why, and is reported at every start.
+
+**Explore solutions and Suggest hardening.** *Explore* shows the database
+record word for word, then, only if you ask, a plain-language explanation
+from the on-prem model. *Suggest hardening* asks the on-prem model for a way
+to close the finding; where the record names a fixed version and the
+package is pinned in a project manifest, the suggestion includes the change
+as a reviewed edit you accept or reject. Both are advice: nothing is
+installed, upgraded or run, and the dependency list is never sent to
+BIG-AI.
+
+**System packages** are a separate group with their own switches
+(`vulnerability_scan.system_packages`): `log`, `scan`, `fixable_only` (on:
+a finding counts only when the distribution has published a fix; the rest
+are listed, not counted) and `lock`. The chip never hides the worst thing
+known: when a finding with no fix outranks every fixable one it leads,
+labelled, as in `system 10.0 critical, no fix yet · 1 fixable`. Scanned: Debian, Ubuntu, Alpine, Rocky
+Linux and AlmaLinux. Any other distribution is shown as "not scanned on
+this distribution", never as clean. Reading is read-only and needs no sudo;
+AI-Paladin never installs, upgrades or removes a system package. The
+hardening suggestion for one is a command for an administrator, shown as
+text. Switching `scan` off from the dashboard takes a confirmation and is
+reported as WEAKENED at every start.
+
+Limits, in one place:
+
+- No match means "no known vulnerability on record", not "safe". The scan
+  does not find flaws in your own code.
+- It reports a package's version, not whether the vulnerable part is used
+  or reachable.
+- Snap, Flatpak and AppImage packages, and software installed by hand, are
+  not scanned.
+- There is no offline copy of the database in this release: an off-grid
+  node shows only results it already has.
 
 ### BIG-AI (`nodes.bigai` in `router/policy.yaml`)
 
@@ -529,8 +694,9 @@ open a cloud assistant.
   credential file, not a file that decides what AI-Paladin enforces), VS
   Code shows the diff, and the file changes only when you press **Accept**.
   The router never writes to your project.
-- **Posture** in the status bar. The extension has no command that changes
-  it.
+- **Posture** in the status bar, and beside it the highest known
+  vulnerability score in the project (the system's is in the tooltip). The extension has no command
+  that changes the posture or the scan.
 
 The on-prem model answers and proposes edits; it does not run commands or
 tests. The router and VS Code must be on the same machine. Details and

@@ -60,7 +60,9 @@ breaks these rules fails closed, so no web session starts. "Read" is what the
 method promises, not something this client can verify: a server can still
 change data on a GET or QUERY.
 
-Most restrictive wins. The sovereign posture forces no-external-network-io.
+Most restrictive wins. The off-grid posture forces no-external-network-io.
+The sovereign posture keeps the selected setting, but only to hosts on
+`internet_access.allow_domains`; an empty list means no host (internet off).
 A protected-IP task is lowered from read/write to read-only. A query, URL or
 form field that carries a protected term is refused, so protected IP does not
 leave inside a search.

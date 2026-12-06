@@ -24,7 +24,7 @@ caller falls back to the terminal.
 
 The window only shows a page the router serves on 127.0.0.1. Everything it
 can do goes through the router's API and its checks (api_guard, the
-confirmation challenges, the sovereign posture).
+confirmation challenges, the off-grid and sovereign postures).
 
 Never opened when AI_PALADIN_NO_WINDOW is set.
 """
