@@ -8,8 +8,14 @@ it is: NEVER UNASKED. A download happens only when
   - the request echoes a single-use confirmation the server issued for that
     exact model (api_guard.CONFIRMATIONS), after the person was shown its
     size and where it comes from, and
-  - neither the off-grid nor the sovereign posture is armed, and
+  - the off-grid posture is not armed, and
   - the model passes the same licence and origin rules as selecting it.
+
+SOVEREIGN ALLOWS IT (decision, Rob, 2026-11-30: "The setup should not block
+things."). Sovereign blocks BIG-AI and limits the on-device model's web
+access to an allowlist; it does not stop a person fetching Ollama or a
+model, with the same confirmation, audit line and package-log line. Only
+off-grid (loopback only) refuses.
 
 Nothing here runs at start-up, on a timer, or because a model is missing.
 
@@ -20,7 +26,9 @@ is checked here in code, before Ollama is asked. A person running
 `ollama pull` in a terminal is not stopped by any of this.
 
 Every request, refusal, completion and failure is written to the audit log
-(topic models.download) and to metrics.jsonl.
+(topic models.download) and to metrics.jsonl. A confirmed download is also
+written to the package log (packages.jsonl): `accepted` when it starts, then
+`installed` or `failed`, in every posture that allows it.
 """
 
 import json
@@ -29,7 +37,7 @@ import time
 import urllib.error
 import urllib.request
 
-from ai_paladin.bus import metrics
+from ai_paladin.bus import metrics, packages
 from ai_paladin.bus import notifications as bus
 from ai_paladin.nodes import bots
 from ai_paladin.router import fit
@@ -66,12 +74,10 @@ def request(data: dict, actor: str, start=True) -> dict:
         raise ValueError("model %r is not in the catalog. Add it under "
                          "Settings > Add a model first." % tag)
     tag = m["id"]
-    if egress_guard.is_armed():
+    if egress_guard.is_sealed():
         _refuse(PermissionError, tag,
-                "the %s posture is armed - nothing may be fetched from "
-                "outside this machine"
-                % ("off-grid" if egress_guard.is_sealed() else "sovereign"),
-                actor, "critical")
+                "the off-grid posture is armed - nothing may be fetched "
+                "from outside this machine", actor, "critical")
     if not m.get("license_ok"):
         _refuse(ValueError, tag, "licence %s is not on the catalog's allowlist"
                 % m.get("license"), actor)
@@ -114,6 +120,9 @@ def request(data: dict, actor: str, start=True) -> dict:
                % (tag, size, SOURCE, actor),
                severity="warning", actor=actor, model=tag, size_gb=size)
     metrics.record_pull(tag, "started", size_gb=size)
+    packages.record("setup", "setup:model", "ollama-model", tag,
+                    command="ollama pull " + tag, outcome="accepted",
+                    actor=actor)
     if start:
         threading.Thread(target=run, args=(tag,), daemon=True).start()
     return dict(pull)
@@ -175,6 +184,9 @@ def run(tag: str, stream=_stream):
             total=total)
     metrics.record_pull(tag, "finished" if ok else "failed", bytes_in=total,
                         error=error)
+    packages.record("setup", "setup:model", "ollama-model", tag,
+                    command="ollama pull " + tag,
+                    outcome="installed" if ok else "failed", reason=error)
     if ok:
         bus.notify("models.download", "Model downloaded",
                    "%s is ready to select (%.1f GB received)."

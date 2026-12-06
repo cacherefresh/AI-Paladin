@@ -361,6 +361,33 @@ class AppPostureTests(_Base):
         self.app.set_posture("slow", actor="test")
         self.assertFalse(egress_guard.is_armed())
 
+    # Decision (Rob, 2026-11-30): sovereign does not block setup or model
+    # downloads; off-grid still does. These use the real guard.
+    def test_sovereign_armed_may_download_and_off_grid_may_not(self):
+        from ai_paladin import setup_cmd
+        from ai_paladin.server import setup_flow
+        self.with_allow([LISTED])
+        with mock.patch.object(setup_cmd, "sealed_by_policy", lambda p: None):
+            self.app.set_posture("sovereign", actor="test")
+            self.assertTrue(egress_guard.is_armed())
+            self.assertFalse(egress_guard.is_sealed())
+            self.assertEqual(setup_flow.sealed(), "")
+            # The guard is not widened: the router's own download host is
+            # still judged by the allowlist, and the page is told.
+            self.assertIn("allow_domains", setup_flow.guard_note())
+            self.app.set_posture("off-grid", actor="test")
+            self.assertTrue(egress_guard.is_sealed())
+            self.assertIn("off-grid", setup_flow.sealed())
+
+    def test_sovereign_pinned_may_download_and_off_grid_pinned_may_not(self):
+        from ai_paladin import setup_cmd
+        policy = shipped_policy()
+        for lock, want in (("sovereign", None), ("off-grid", "off-grid")):
+            with self.subTest(lock=lock):
+                pinned = dict(policy, defaults=dict(policy["defaults"],
+                                                    lock_mode=lock))
+                self.assertEqual(setup_cmd.sealed_by_policy(pinned), want)
+
     def test_posture_state_reports_the_order(self):
         self.assertEqual(self.app.posture_state()["order"],
                          list(postures.ORDER))

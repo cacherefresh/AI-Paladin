@@ -83,14 +83,15 @@ class Console:
 # ---------------------------------------------------------------------------
 
 def sealed_by_policy(policy: dict):
-    """The pinned posture's id when it is off-grid or sovereign (no
-    downloads in either), or None. A pre-v0.5.0 'sovereign' is read as
-    'off-grid' first (ai_paladin/router/postures.py)."""
+    """The pinned posture's id when it is off-grid (sealed to loopback, so
+    no downloads), or None. A pinned sovereign returns None: it blocks
+    BIG-AI, not setup (decision, Rob, 2026-11-30). A pre-v0.5.0 'sovereign'
+    is read as 'off-grid' first (ai_paladin/router/postures.py)."""
     from ai_paladin.router import postures
     policy, _ = postures.migrate(policy)
     lock = (policy.get("defaults") or {}).get("lock_mode")
     for mode in policy.get("modes") or []:
-        if mode.get("id") == lock and postures.blocks_bigai(mode):
+        if mode.get("id") == lock and postures.is_off_grid(mode):
             return lock
     return None
 
@@ -156,12 +157,33 @@ def download(url: str, dest: str, console: Console, opener=_open) -> str:
     return digest.hexdigest()
 
 
+def _log_package(what: str, name: str, outcome: str, source: str):
+    """AI-Paladin's own confirmed downloads go in the package log too
+    (ai_paladin/bus/packages.py). The version is not known here: Ollama is
+    fetched as `latest`, and a model tag is not a version. The scan reads
+    the installed Ollama's version from the running program."""
+    from ai_paladin.bus import packages
+    packages.record("setup", "setup:" + what,
+                    "ollama" if what == "ollama" else "ollama-model", name,
+                    resolved=False, command=source, outcome=outcome)
+
+
 def install_ollama(target: str, console: Console, opener=_open,
                    unpack=None, machine: str = None) -> bool:
     """
     Install Ollama for this user under `target`. Asks first. True if an
-    `ollama` binary is in place afterwards.
+    `ollama` binary is in place afterwards. A confirmed install is written
+    to the package log: `accepted`, then `installed` or `failed`.
     """
+    asked = []
+    ok = _install_ollama(target, console, opener, unpack, machine, asked)
+    if asked:
+        _log_package("ollama", "ollama", "installed" if ok else "failed",
+                     asked[0])
+    return ok
+
+
+def _install_ollama(target, console, opener, unpack, machine, asked) -> bool:
     name = archive_name(machine)
     if not name:
         console.say("  There is no official Ollama archive for this processor "
@@ -185,6 +207,8 @@ def install_ollama(target: str, console: Console, opener=_open,
         console.say("  Not installed. To install it system-wide instead, an "
                     "administrator can run:\n      %s" % SYSTEM_INSTALL)
         return False
+    asked.append(url)
+    _log_package("ollama", "ollama", "accepted", url)
 
     os.makedirs(target, exist_ok=True)
     tmp = tempfile.mkdtemp(prefix="download-", dir=target)
@@ -228,7 +252,17 @@ def _unpack(archive: str, target: str):
 # ---------------------------------------------------------------------------
 
 def pull(tag: str, console: Console, endpoint: str) -> bool:
-    """Ask the local Ollama to download one model, showing progress."""
+    """Ask the local Ollama to download one model, showing progress. The
+    caller has already asked. Written to the package log: `accepted`, then
+    `installed` or `failed`."""
+    _log_package("model", tag, "accepted", "ollama pull " + tag)
+    ok = _pull(tag, console, endpoint)
+    _log_package("model", tag, "installed" if ok else "failed",
+                 "ollama pull " + tag)
+    return ok
+
+
+def _pull(tag: str, console: Console, endpoint: str) -> bool:
     req = urllib.request.Request(
         endpoint + "/api/pull",
         data=json.dumps({"model": tag, "stream": True}).encode(),

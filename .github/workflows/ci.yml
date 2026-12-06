@@ -29,6 +29,28 @@ jobs:
         working-directory: ai-paladin
         run: python -m unittest discover -s tests -v
 
+  # The one test that reaches the real network (AGENTS.md, "Tests never
+  # reach the real network"). It starts the router, lets a package with a
+  # long-published flaw arrive in the package log, and requires the "just
+  # got worse" alert, against the real OSV.dev. It sends the names of two
+  # public packages and nothing about the runner. On GitHub only.
+  live-alert:
+    name: live vulnerability alert (OSV.dev)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install (editable)
+        run: python -m pip install -e .
+      - name: A package arrives, and the alert is raised
+        working-directory: ai-paladin
+        env:
+          AI_PALADIN_LIVE_TEST: "1"
+        run: python -m unittest tests.test_live_alert -v
+
   wheel:
     name: wheel installs into a clean venv (Python ${{ matrix.python }})
     runs-on: ubuntu-latest

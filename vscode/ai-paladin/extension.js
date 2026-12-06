@@ -66,6 +66,10 @@ let foundKey = null;           // last known: where the router program is
 let waitingUntil = 0;          // poll quickly until then
 let wantSetup = false;         // "Set up" was asked for: show the setup page
 let setupPassed = false;       // the person went on to the chat this session
+let vulnState = null;          // last /api/vulns answer, for the status bar
+let vulnAt = 0;                // when it was read
+const VULN_POLL_MS = 10000;
+let lastAlertId = null;        // null until the first answer: no old news
 
 // ---------------------------------------------------------------------------
 // Config
@@ -96,6 +100,52 @@ async function readPosture() {
   return res.json();
 }
 
+// The vulnerability scan's two scores (project, system), read from the
+// router. This extension only shows them: it does not scan, and it cannot
+// change a setting. A read sends nothing off this machine.
+async function readVulns() {
+  const res = await fetch(endpoint() + "/api/vulns", {
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+  if (!res.ok) throw new Error("router returned HTTP " + res.status);
+  return res.json();
+}
+
+// What the status bar adds beside the posture, and its tooltip lines.
+// Always words (the band is named), never colour alone.
+function vulnSummary(v) {
+  if (!v || !v.chip || !v.chip_label) return { text: "", lines: [] };
+  const lines = ["Known vulnerabilities: **" + v.chip_label + "**"
+    + " (the highest score among open findings; project, then system)."
+    + " The status bar shows the project part."];
+  if (v.settings && v.settings.enabled === false) {
+    lines.push("The vulnerability scan is switched off.");
+  } else if (v.query_allowed === false) {
+    lines.push("Nothing is sent to the vulnerability database in this posture"
+      + " (" + v.query_why + "); these are the last stored results.");
+  }
+  lines.push("_The scan logs and reports. v0.5.0 does not block an install._");
+  // Beside the posture: the project summary only. The system summary is
+  // in this tooltip and in the console's Vulnerabilities panel.
+  return { text: v.chip.label || v.chip_label, lines: lines };
+}
+
+// "A package that just arrived made things worse": the router raises it,
+// and this shows it in the editor even when the side bar is closed. The
+// alert that was already there when the extension first looked is not
+// shown again. Returns the message shown, or "".
+function alertFor(v) {
+  const a = v && v.last_alert;
+  const id = a && a.id ? String(a.id) : "";
+  const first = lastAlertId === null;
+  const changed = id !== (lastAlertId || "");
+  lastAlertId = id;
+  if (first || !changed || !id) return "";
+  const text = "AI-Paladin: " + a.title + ". " + a.body;
+  vscode.window.showWarningMessage(text);
+  return text;
+}
+
 function schedule(ms) {
   if (disposed) return;
   if (timer) clearTimeout(timer);
@@ -108,6 +158,18 @@ async function tick() {
     state = await readPosture();
   } catch (err) {
     state = null;
+  }
+  if (!state) {
+    vulnState = null;
+    vulnAt = 0;
+  } else if (Date.now() - vulnAt > VULN_POLL_MS) {
+    vulnAt = Date.now();
+    try {
+      vulnState = await readVulns();
+      alertFor(vulnState);
+    } catch (err) {
+      vulnState = null;      // an older router: the posture is still shown
+    }
   }
   render(state);
   // The side bar follows the router: getting started while it is down, the
@@ -512,6 +574,8 @@ function render(state) {
   detail.push(
     "_Covers the router process only — this editor is not inside the guard._"
   );
+  const vuln = vulnSummary(vulnState);
+  vuln.lines.forEach(function (line) { detail.push(line); });
 
   // Postures, most restrictive first: off-grid > sovereign > slow > fast >
   // superfast. This extension only shows them; it cannot change one.
@@ -560,6 +624,7 @@ function render(state) {
         .concat(detail)
     );
   }
+  if (vuln.text) statusItem.text += "  $(bug) " + vuln.text;
   statusItem.show();
 }
 
@@ -984,5 +1049,6 @@ module.exports = {
   // for test/extension.test.js only
   _test: { locate, reviewEdit, sha256, consoleHtml, proposals, installRouter,
            startRouter, installCommand, startCommand, findRouter, startHtml,
-           welcomeHtml, managedVenv, q, WELCOME_TAB, WELCOME_SUBTITLE },
+           welcomeHtml, managedVenv, q, WELCOME_TAB, WELCOME_SUBTITLE,
+           vulnSummary, alertFor },
 };

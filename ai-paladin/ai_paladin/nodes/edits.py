@@ -34,6 +34,14 @@ WHAT IS CHECKED before a proposal is shown (validate()):
 A block that fails a check is not shown as an edit. It is reported, with the
 reason, in the chat and in the audit log.
 
+DEPENDENCY CHANGES (v0.5.0). When the file is a dependency file
+(requirements.txt, pyproject.toml, package.json, a lockfile, ...: see
+ai_paladin/security/manifests.py), the proposal also says which packages it
+adds, changes or removes. Added and changed ones are written to the package
+log (ai_paladin/bus/packages.py): `asked` when proposed, then `accepted`,
+`rejected` or `failed` as the editor reports. This is a record, not a check:
+v0.5.0 does not refuse an edit because of what it depends on.
+
 LIMITS. These checks are about WHERE an edit lands, not whether the change
 is correct or safe - that is what the person reviewing the diff decides.
 The acceptance happens in the editor, outside the router's process: the
@@ -50,7 +58,8 @@ import time
 
 from ai_paladin import config_layers
 from ai_paladin.bus import notifications as bus
-from ai_paladin.security import monitors
+from ai_paladin.bus import packages
+from ai_paladin.security import manifests, monitors
 
 MAX_BLOCKS = 12
 MAX_FILE_BYTES = 400_000
@@ -85,6 +94,32 @@ _BLOCK = re.compile(
 
 _lock = threading.Lock()
 _proposals = {}
+
+# Set by the router (server/app.py) to ai_paladin.server.vulns.check: what
+# is known about a dependency version a proposal adds. Advice on the diff;
+# v0.5.0 does not refuse an edit because of it.
+DEPENDENCY_CHECK = None
+
+
+def _check_dependencies(deps: list) -> list:
+    """Mark each added or changed dependency that has an exact version with
+    what the vulnerability database knows about it. Never raises."""
+    ask = [d for d in deps if d["change"] != "removed" and d.get("version")]
+    if not ask or DEPENDENCY_CHECK is None:
+        return deps
+    try:
+        answers = DEPENDENCY_CHECK([{"ecosystem": d["ecosystem"],
+                                     "name": d["name"],
+                                     "version": d["version"]} for d in ask])
+    except Exception:
+        return deps
+    for d, ans in zip(ask, answers or []):
+        d["check"] = ans.get("check")
+        if ans.get("check") == "known":
+            d["known"] = {k: ans.get(k) for k in ("score", "band", "vulns",
+                                                  "fixed", "would_block_at",
+                                                  "severity_source")}
+    return deps
 
 
 class Rejected(Exception):
@@ -207,7 +242,24 @@ def validate(block: dict, root: str) -> dict:
                   if ln.startswith("-") and not ln.startswith("---"))
     return {"path": rel, "new_file": new_file, "before_sha256": before_sha,
             "after_sha256": _sha(after.encode("utf-8")), "after": after,
-            "diff": diff, "added": added, "removed": removed}
+            "diff": diff, "added": added, "removed": removed,
+            "dependencies": manifests.diff(rel, before, after)}
+
+
+def _log_dependencies(p: dict, outcome: str):
+    """One package-log line per dependency a proposal adds or changes."""
+    for d in p.get("dependencies") or []:
+        if d["change"] == "removed":
+            continue
+        known = d.get("known") or {}
+        packages.record(
+            "on-prem", "edit:" + p["path"], d["ecosystem"], d["name"],
+            version=d["version"], resolved=False, command="",
+            task_id=p["task_id"], outcome=outcome, change=d["change"],
+            spec=d.get("spec"), was_version=d.get("was_version"),
+            edit=p["id"], check=d.get("check"), score=known.get("score"),
+            band=known.get("band"), vulns=known.get("vulns"),
+            would_block_at=known.get("would_block_at"))
 
 
 def propose(answer: str, root: str, task_id: str, corpus_id: str = "") -> dict:
@@ -239,17 +291,32 @@ def propose(answer: str, root: str, task_id: str, corpus_id: str = "") -> dict:
             bus.emit("policy", task_id=task_id, gate="edits#" + exc.rule,
                      outcome="blocked", detail=exc.reason)
             continue
+        p["dependencies"] = _check_dependencies(p["dependencies"])
         p.update(id="%s-e%d" % (task_id, n + 1), task_id=task_id,
                  root=os.path.realpath(root), corpus=corpus_id,
                  created=time.time(), outcome=None)
         with _lock:
             _proposals[p["id"]] = p
         proposed.append(p)
+        _log_dependencies(p, "asked")
         bus.emit("edit", task_id=task_id, id=p["id"], path=p["path"],
                  root=p["root"], new_file=p["new_file"],
                  before_sha256=p["before_sha256"],
                  after_sha256=p["after_sha256"], after=p["after"],
-                 diff=p["diff"], added=p["added"], removed=p["removed"])
+                 diff=p["diff"], added=p["added"], removed=p["removed"],
+                 dependencies=p["dependencies"])
+    risky = [(p["path"], d) for p in proposed for d in p["dependencies"]
+             if d.get("known")]
+    if risky:
+        bus.notify("vulns", "A proposed edit adds a dependency with a known "
+                   "vulnerability",
+                   "%s. The diff carries the warning; v0.5.0 shows it and "
+                   "does not refuse the edit." % "; ".join(
+                       "%s: %s %s (%s, %s)" % (
+                           path, d["name"], d["version"],
+                           ", ".join((d["known"].get("vulns") or [])[:3]),
+                           d["known"].get("band")) for path, d in risky[:6]),
+                   severity="warning", task_id=task_id)
     if proposed:
         bus.notify("edits", "Edit proposed for review",
                    "%d proposed change%s (%s). Nothing is written until a "
@@ -297,6 +364,8 @@ def record_result(edit_id: str, outcome: str, detail: str = "",
                              % (edit_id, p["outcome"]))
         p["outcome"] = outcome
         path, task_id = p["path"], p["task_id"]
+        snapshot = dict(p)
+    _log_dependencies(snapshot, outcome)
     title = {"accepted": "Edit accepted and applied by the editor",
              "rejected": "Edit rejected",
              "failed": "Edit could not be applied"}[outcome]

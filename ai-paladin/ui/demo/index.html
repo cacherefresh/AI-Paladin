@@ -24,9 +24,10 @@
   ::-webkit-scrollbar-track{background:transparent}
 
   /* ---------- shell ---------- */
-  .app{display:grid;grid-template-rows:auto auto 1fr;height:100vh}
-  header{display:flex;align-items:center;gap:16px;padding:10px 18px;
+  .app{display:grid;grid-template-rows:auto auto auto 1fr;height:100vh}
+  header{display:flex;align-items:center;gap:10px 14px;padding:10px 18px;flex-wrap:wrap;
          border-bottom:1px solid var(--line);background:var(--panel2)}
+  header .brand,header .invariant,header .pchip,header .hbtn{white-space:nowrap}
   .brand{display:flex;align-items:center;gap:9px;font-weight:700;letter-spacing:.3px}
   .shield{width:20px;height:20px;flex:none}
   .invariant{display:flex;align-items:center;gap:7px;padding:4px 11px;
@@ -130,6 +131,89 @@
   .hw{font-family:var(--mono);font-size:11px;color:var(--muted);line-height:1.7}
   .hw b{color:var(--ink)} .hw em{color:var(--warn);font-style:normal}
 
+  /* ---------- Vulnerabilities: chip, fold-away panel, dialog ---------- */
+  /* One legend. A colour never stands alone: every band is also a word.
+     red critical, orange high, amber medium, yellow low. Green means a scan
+     ran and is working; it is not used to mean "safe". */
+  :root{--b-critical:#ef4444; --b-high:#f97316; --b-medium:#f59e0b; --b-low:#eab308;
+        --b-none:#64748b; --b-unscored:#94a3b8}
+  .vchip{display:flex;align-items:center;gap:8px;padding:4px 11px;border-radius:999px;
+         border:1px solid var(--line);font-size:11.5px;font-family:var(--mono);
+         color:var(--muted)}
+  .vchip:hover{color:var(--ink)}
+  .vchip,.vchip .vc{white-space:nowrap}
+  /* a new arrival made things worse: the chip pulses for a short while */
+  .vchip.pulse{border-color:var(--crit);animation:vpulse 1.1s ease-in-out 12}
+  @keyframes vpulse{0%,100%{box-shadow:0 0 0 0 rgba(239,68,68,.0)}
+                    50%{box-shadow:0 0 0 6px rgba(239,68,68,.35)}}
+  @media (prefers-reduced-motion: reduce){ .vchip.pulse{animation:none} }
+  .valert{border:1px solid #5b1f1f;background:#1a0f0f;border-radius:10px;padding:11px 13px;margin:9px 0}
+  .valert.warn{border-color:#4b3a12;background:#1a1408}
+  .valert b{color:#fecaca} .valert.warn b{color:#fcd34d}
+  .valert .rr{font-size:12px;color:var(--muted);line-height:1.5;margin-top:4px}
+  .valert .row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+  .vchip .vc{display:inline-flex;align-items:center;gap:6px;color:var(--bc,var(--muted))}
+  .vchip .vc i{width:8px;height:8px;border-radius:2px;background:var(--bc,var(--b-none));flex:none}
+  .vchip .vc.stale{text-decoration:underline dotted}
+  .vchip .sep{color:var(--dim)}
+  .vsum{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 10px}
+  .vsum .vchip{cursor:default}
+  .vulns{background:var(--panel2);max-height:0;overflow:hidden;padding:0 16px;visibility:hidden}
+  .app.vul-open .vulns{max-height:66vh;overflow-y:auto;padding:14px 16px 10px;
+            visibility:visible;border-bottom:1px solid var(--line)}
+  .vhead{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+  .vhead .sp{flex:1}
+  .vnote{font-size:12px;color:#fbbf24;font-weight:650}
+  .vmeta{font-size:10.5px;color:var(--dim);font-family:var(--mono);line-height:1.6;
+         overflow-wrap:anywhere}
+  .vmeta b{color:var(--muted);font-weight:650}
+  .vstale{color:var(--warn)}
+  /* a caveat, not an alarm: a faded red-grey */
+  .vcaveat{color:#a98888}
+  .vran{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--onprem);
+        margin-right:5px}
+  .vgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .vgrid .card{margin-bottom:0}
+  .vgrid .wide{grid-column:1 / -1}
+  .vrow{display:grid;grid-template-columns:118px minmax(0,1fr) auto;gap:10px;padding:9px 0;
+        border-bottom:1px solid var(--line);align-items:start;font-size:11.5px}
+  .vrow:last-child{border-bottom:0}
+  .vrow.acc{opacity:.62}
+  .band{display:inline-flex;align-items:center;gap:6px;padding:2px 8px;border-radius:999px;
+        border:1px solid var(--bc);color:var(--bc);font-family:var(--mono);font-size:10.5px;
+        font-weight:700;white-space:nowrap}
+  .band i{width:7px;height:7px;border-radius:2px;background:var(--bc)}
+  .vsub{font-size:10px;color:var(--dim);margin-top:3px;line-height:1.4}
+  .vpk b{font-size:12.5px}
+  .vpk .ver{font-family:var(--mono);color:var(--muted)}
+  .vpk .sum{color:var(--muted);margin-top:2px;line-height:1.45}
+  .vpk .fix{font-family:var(--mono);font-size:10.5px;color:#86efac;margin-top:3px}
+  .vpk .nofix{font-family:var(--mono);font-size:10.5px;color:var(--warn);margin-top:3px}
+  .vpk .where{font-family:var(--mono);font-size:10px;color:var(--dim);margin-top:3px;
+              overflow-wrap:anywhere}
+  .vpk a,.vdlg a{color:#7dd3fc;text-decoration:none;font-family:var(--mono);font-size:10.5px}
+  .vpk a:hover,.vdlg a:hover{text-decoration:underline}
+  .vpk .late{color:var(--crit);font-family:var(--mono);font-size:10px;font-weight:700}
+  .vpk .accwhy{font-size:10.5px;color:var(--muted);margin-top:3px}
+  .vact{display:flex;flex-direction:column;gap:5px;align-items:stretch}
+  .vact .dl{white-space:nowrap}
+  .vlim{font-size:10.5px;color:var(--dim);line-height:1.5;margin:6px 0 0;padding-left:16px}
+  .plog{font-family:var(--mono);font-size:10.5px;color:var(--muted);line-height:1.6;
+        max-height:210px;overflow-y:auto}
+  .plog .o-blocked,.plog .o-rejected,.plog .o-failed{color:#fca5a5}
+  .plog .o-allowed,.plog .o-accepted,.plog .o-installed{color:#86efac}
+  .vdlg .askbox{max-width:760px;max-height:86vh;overflow-y:auto;border-color:#1e3348}
+  .vdlg h3{color:var(--ink)}
+  .vdlg .lab{font-family:var(--mono);font-size:10px;letter-spacing:.8px;text-transform:uppercase;
+             color:var(--dim);margin:12px 0 5px}
+  .vdlg .rec{font-size:12px;color:var(--muted);line-height:1.55;white-space:pre-wrap;
+             background:#080c12;border:1px solid var(--line);border-radius:8px;padding:10px 12px;
+             max-height:230px;overflow-y:auto;overflow-wrap:anywhere}
+  .vdlg .model{border-color:#3b2f0d}
+  .vdlg .links{display:flex;flex-wrap:wrap;gap:6px 14px}
+  .edwarn{padding:8px 12px;border-top:1px solid #4b3a12;background:#1a1408;color:#fcd34d;
+          font-size:11.5px;line-height:1.5}
+
   /* ---------- Metrics rail: folds to a strip ---------- */
   .railtab{display:none;writing-mode:vertical-rl;text-orientation:mixed;
            font-family:var(--mono);font-size:11px;letter-spacing:1.5px;
@@ -178,6 +262,9 @@
   .askbox .mfoot{padding:0;border:0}
 
   @media (max-width: 900px){
+    .vgrid{grid-template-columns:1fr}
+    .vrow{grid-template-columns:1fr}
+    .vact{flex-direction:row;flex-wrap:wrap}
     .main,.app.met-closed .main{grid-template-columns:1fr}
     .rail{position:fixed;top:0;right:0;bottom:0;width:min(372px,100%);z-index:30;
           border-left:1px solid var(--line)}
@@ -456,8 +543,11 @@
       <span>protected-ip&nbsp;&rarr;&nbsp;on-prem &middot; not overridable</span>
     </div>
     <button class="pchip" id="postureChip" title="Current posture. Open Settings to change it."></button>
+    <button class="vchip" id="cveChip" aria-controls="vulns"
+      title="Known vulnerabilities in the project and in what AI work installed: the highest score among open findings. Open Vulnerabilities for the list and the system summary."></button>
     <div class="spacer"></div>
     <button class="hbtn" id="setBtn" aria-expanded="false" aria-controls="settings">Settings<span class="car">&#9662;</span></button>
+    <button class="hbtn" id="vulBtn" aria-expanded="false" aria-controls="vulns">Vulnerabilities<span class="car">&#9662;</span></button>
     <button class="hbtn" id="metBtn" aria-expanded="true" aria-controls="rail">Metrics<span class="car">&#9662;</span></button>
     <button class="hbtn" id="rulesBtn">Rules engine</button>
     <button class="hbtn" id="ntfBtn">Notifications<span class="badge" id="ntfBadge">0</span></button>
@@ -482,6 +572,12 @@
       <div class="card">
         <div class="ct"><span>Model rules and hardware switches</span></div>
         <div id="switches"></div>
+      </div>
+
+      <div class="card wide" id="vulnCard">
+        <div class="ct"><span>Vulnerability scan &middot; what is looked up, and what is sent</span>
+          <span id="vulnTag" style="color:var(--dim)"></span></div>
+        <div id="vulnSwitches"></div>
       </div>
 
       <div class="card wide">
@@ -529,6 +625,37 @@
       </div>
     </div>
     <div class="sfoot" id="setFoot"></div>
+  </section>
+
+  <section class="vulns" id="vulns" aria-label="Vulnerabilities">
+    <div class="vhead">
+      <span class="vnote" id="vNote">v0.5.0 does not stop a vulnerable install; it records it and tells you.</span>
+      <span class="sp"></span>
+      <button class="dl" id="vExplore" disabled>Explore solutions</button>
+      <button class="dl" id="vScan">Scan now</button>
+    </div>
+    <div class="vsum" id="vSum" aria-label="Summary: project, then system"></div>
+    <div class="vmeta" id="vMeta"></div>
+    <div class="vgrid" style="margin-top:10px">
+      <div class="card">
+        <div class="ct"><span>Project and AI-installed</span><span id="vProjTag" style="color:var(--dim)"></span></div>
+        <div id="vProj"><div class="empty">No scan yet</div></div>
+      </div>
+      <div class="card">
+        <div class="ct"><span>System</span><span id="vSysTag" style="color:var(--dim)"></span></div>
+        <div id="vSysHead" class="vmeta"></div>
+        <div id="vSys"><div class="empty">No scan yet</div></div>
+        <details><summary class="note" style="cursor:pointer">What the system scan does not cover</summary>
+          <ul class="vlim" id="vSysLimits"></ul></details>
+      </div>
+      <div class="card wide">
+        <div class="ct"><span>Package log &middot; what came in through AI work</span>
+          <span id="vLogTag" style="color:var(--dim)"></span></div>
+        <div class="note" id="vLogCovers" style="margin:0 0 8px"></div>
+        <div class="plog" id="vLog"><div class="empty">Nothing logged yet</div></div>
+      </div>
+    </div>
+    <div class="sfoot" id="vFoot"></div>
   </section>
 
   <div class="main">
@@ -713,6 +840,17 @@
   </div>
 </div>
 
+<!-- a finding: the record, the model's reading, a hardening suggestion -->
+<div class="ask vdlg" id="vdlg" role="dialog" aria-modal="true" aria-labelledby="vdTitle">
+  <div class="askbox">
+    <h3 id="vdTitle"></h3>
+    <div id="vdBody"></div>
+    <div class="mfoot" style="margin-top:14px">
+      <button class="btn deny" id="vdClose">Close</button>
+    </div>
+  </div>
+</div>
+
 <!-- notifications drawer -->
 <div class="drawer" id="drawer">
   <div class="dhd"><b>Notifications</b>
@@ -729,7 +867,11 @@
 
 <script>
 const $ = s => document.querySelector(s);
-const esc = s => (s||"").replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+/* Quotes are escaped too: package names, versions and record links come
+   from outside (an agent's command, a public database) and are written
+   into attributes as well as text. */
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g,
+  c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const bytes = n => n < 1024 ? n + " B" : (n/1024).toFixed(1) + " KB";
 const SEVC = {info:"#38bdf8", low:"#38bdf8", medium:"#f59e0b",
               high:"#f97316", critical:"#ef4444", warning:"#f59e0b"};
@@ -764,7 +906,7 @@ async function boot(){
   renderModes(); renderLegend(); renderCorpora(); renderRules(); renderHealth();
   renderSeal(CFG.posture||{}); renderOnprem(CFG.onprem||{});
   poll(); pollNtf(); pollMetrics(); loadOrg(); pollPosture(); pollOnprem();
-  pollBots();
+  pollBots(); pollVulns();
   greet();
 
   /* In the editor's side bar, edits are what the panel is for. */
@@ -1145,6 +1287,10 @@ async function poll(){
 
 function handle(e){
   const node = e.source === "bigai" || e.node === "bigai-gateway" ? "bigai" : "onprem";
+  /* An advice task (Explore solutions, Suggest hardening) writes into its
+     dialog, not into the chat. */
+  if(e.task_id && ADVICE[e.task_id] && (e.kind === "token" || e.kind === "done")){
+    return onAdvice(e); }
   if(e.kind === "phase"){
     setState(node, e.phase, e.detail);
     if(e.phase === "reading" && e.path)
@@ -1167,6 +1313,7 @@ function handle(e){
     streamEl.parentNode.insertBefore(line, streamEl);
   }
   else if(e.kind === "pull"){ onPull(e); }
+  else if(e.kind === "vuln_alert"){ onVulnAlert(e); }
   else if(e.kind === "edit"){ onEdit(e); }
   else if(e.kind === "edit_rejected"){
     add("agent", `<div class="edit bad"><div class="ehd"><b>${esc(e.path)}</b>
@@ -1354,6 +1501,19 @@ function diffHtml(diff){
   }).join("\n");
 }
 
+/* A proposed edit that adds a dependency with a known vulnerability is
+   shown with the warning. v0.5.0 does not refuse it. */
+function depWarning(e){
+  const bad = (e.dependencies||[]).filter(d => d.known);
+  if(!bad.length) return "";
+  return `<div class="edwarn"><b>Known vulnerability in a dependency this edit ${
+    bad.some(d => d.change === "added") ? "adds" : "changes"}.</b> ` + bad.map(d =>
+    `${esc(d.name)} ${esc(d.version)}: ${esc((d.known.vulns||[]).slice(0,3).join(", "))} (${
+      d.known.score != null ? d.known.score.toFixed(1) + " " : ""}${esc(d.known.band||"")})${
+      d.known.fixed ? ", fixed in " + esc(d.known.fixed) : ""}`).join("; ")
+    + `. Shown for your review; v0.5.0 does not block it.</div>`;
+}
+
 const EDITS = {};
 function onEdit(e){
   EDITS[e.id] = e;
@@ -1364,7 +1524,7 @@ function onEdit(e){
       <span class="est8">${PARENT ? "sent to the editor for review" : "proposal only - nothing is written"}</span>
       ${PARENT ? `<button class="dl" data-review="${esc(e.id)}">Review in editor</button>`
                : `<button class="dl" data-copyedit="${esc(e.id)}">Copy new file</button>`}
-    </div><pre class="diff">${diffHtml(e.diff)}</pre>
+    </div>${depWarning(e)}<pre class="diff">${diffHtml(e.diff)}</pre>
     ${PARENT ? "" : `<div class="note" style="padding:0 12px 9px">To accept or reject this as a
       diff in your editor, use the AI-Paladin side bar in VS Code. This page cannot change files.</div>`}</div>`);
   const send = () => toHost({type: "edit.proposed", id: e.id, root: e.root, path: e.path,
@@ -1431,10 +1591,13 @@ function menuGet(k, dflt){
   catch(err){ return dflt; }
 }
 function menuSet(k, v){ try{ localStorage.setItem("aip." + k, v ? "1" : "0"); }catch(err){} }
-function applyMenus(setOpen, metOpen){
+function applyMenus(setOpen, metOpen, vulOpen){
   const app = document.querySelector(".app");
   app.classList.toggle("set-open", setOpen);
   app.classList.toggle("met-closed", !metOpen);
+  app.classList.toggle("vul-open", !!vulOpen);
+  $("#vulBtn").classList.toggle("on", !!vulOpen);
+  $("#vulBtn").setAttribute("aria-expanded", !!vulOpen);
   $("#setBtn").classList.toggle("on", setOpen);
   $("#setBtn").setAttribute("aria-expanded", setOpen);
   $("#metBtn").classList.toggle("on", metOpen);
@@ -1443,15 +1606,25 @@ function applyMenus(setOpen, metOpen){
 function initMenus(){
   const narrow = window.matchMedia("(max-width: 900px)").matches || !!EMBED;
   let setOpen = menuGet("settings", false), metOpen = menuGet("metrics", !narrow);
-  /* Deep link: /?open=settings or /?open=settings,metrics or /?open=none */
+  /* In the editor's side bar the Vulnerabilities panel is not shown: the
+     chip only. */
+  let vulOpen = !EMBED && menuGet("vulns", false);
+  /* Deep link: /?open=settings or /?open=settings,metrics or /?open=none,
+     and /?open=vulnerabilities */
   const open = new URLSearchParams(location.search).get("open");
-  if(open !== null){ setOpen = open.includes("settings"); metOpen = open.includes("metrics"); }
-  applyMenus(setOpen, metOpen);
+  if(open !== null){ setOpen = open.includes("settings"); metOpen = open.includes("metrics");
+    vulOpen = !EMBED && open.includes("vulnerabilities"); }
+  applyMenus(setOpen, metOpen, vulOpen);
   const flip = which => {
     if(which === "set"){ setOpen = !setOpen; menuSet("settings", setOpen); }
+    else if(which === "vul"){ vulOpen = !vulOpen; menuSet("vulns", vulOpen);
+      if(vulOpen) pollVulns(true); }
     else { metOpen = !metOpen; menuSet("metrics", metOpen); }
-    applyMenus(setOpen, metOpen);
+    applyMenus(setOpen, metOpen, vulOpen);
   };
+  if(EMBED){ $("#vulBtn").style.display = "none"; }
+  else { $("#vulBtn").onclick = () => flip("vul");
+         $("#cveChip").onclick = () => { if(!vulOpen) flip("vul"); }; }
   $("#setBtn").onclick = () => flip("set");
   $("#metBtn").onclick = () => flip("met");
   $("#railTab").onclick = () => flip("met");
@@ -1646,7 +1819,7 @@ async function pullModel(id){
   if(r.status === 409 && st.confirm_challenge){
     const ok = await askConfirm("Download " + id + "?",
       st.error + "\n\nThe download is made by your local Ollama and is written to the audit log. "
-      + "It is refused while the off-grid or sovereign posture is armed.", "Download");
+      + "It is refused while the off-grid posture is armed.", "Download");
     if(!ok) return;
     r = await fetch("/api/models/pull", {method:"POST",
       body: JSON.stringify({model: id, confirm: st.confirm_challenge})});
@@ -1762,6 +1935,370 @@ function renderFiles(files){
 
 /* ---------- wiring ---------- */
 $("#send").onclick = send;
+/* ---------- vulnerabilities: chip, panel, dialog ---------- */
+const BANDC = {critical:"var(--b-critical)", high:"var(--b-high)", medium:"var(--b-medium)",
+               low:"var(--b-low)", none:"var(--b-none)", unscored:"var(--b-unscored)"};
+let VULNS = null, VKEY = "";
+const ADVICE = {};
+
+function bandPill(f){
+  const text = f.score != null ? f.score.toFixed(1) + " " + f.band
+             : f.band === "unscored" ? "unscored" : f.band;
+  return `<span class="band" style="--bc:${BANDC[f.band] || BANDC.unscored}"><i></i>${esc(text)}</span>`
+    + (f.score == null && f.band !== "unscored"
+        ? `<div class="vsub">${esc(f.severity_source)}, no score</div>` : "")
+    + (f.band === "unscored" ? `<div class="vsub">no score or rating in the record</div>` : "");
+}
+
+function chipPart(c){
+  const color = c.state === "found" ? (BANDC[c.band] || BANDC.unscored)
+              : c.state === "reading" ? "var(--warn)" : "var(--b-none)";
+  return `<span class="vc${c.stale ? " stale" : ""}" style="--bc:${color}" title="${esc(c.title||"")}"><i></i>${esc(c.label)}</span>`;
+}
+
+/* The top bar carries the PROJECT summary only (Rob, 2026-11-30). The
+   system summary is beside it inside the Vulnerabilities panel, shown
+   when the panel is open. */
+function renderChip(v){
+  $("#cveChip").innerHTML = chipPart(v.chip);
+  $("#cveChip").setAttribute("aria-label", "Known vulnerabilities in the project: " + v.chip.label
+    + ". Open Vulnerabilities for the system summary.");
+  $("#vSum").innerHTML = '<span class="vchip">' + chipPart(v.chip) + '</span>'
+    + '<span class="vchip">' + chipPart(v.system.chip) + '</span>';
+}
+
+function findingRow(f){
+  const links = (f.links||[]).slice(0, 4).map(l =>
+    `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label)}</a>`).join(" &nbsp; ");
+  const acc = f.accepted;
+  return `<div class="vrow${acc ? " acc" : ""}">
+    <div>${bandPill(f)}${f.counted === false ? '<div class="vsub">no fix published: listed, not counted</div>' : ""}</div>
+    <div class="vpk"><b>${esc(f.name)}</b> <span class="ver">${esc(f.version)}</span>
+      &nbsp;<span class="ver">${esc(f.cve)}</span>
+      ${f.after_install ? ' <span class="late">FOUND AFTER INSTALL</span>' : ""}
+      <div class="sum">${esc(f.summary || "No summary in the record.")}</div>
+      ${f.fixed ? `<div class="fix">fixed in ${esc(f.fixed)}</div>`
+                : `<div class="nofix">the record names no fixed version</div>`}
+      <div class="where">seen in: ${esc((f.where||[]).join("; ") || "the package log")}</div>
+      <div style="margin-top:3px">${links}</div>
+      ${acc ? `<div class="accwhy"><b>${esc(acc.status.replace("-", " "))}</b> by ${esc(acc.actor)}: ${esc(acc.reason)}</div>` : ""}
+    </div>
+    <div class="vact">
+      <button class="dl" data-vexplore="${esc(f.key)}">Explore</button>
+      <button class="dl" data-vharden="${esc(f.key)}">Suggest hardening</button>
+      ${acc ? `<button class="try" data-vundo="${esc(f.key)}">Undo ${esc(acc.status.replace("-", " "))}</button>`
+            : `<button class="try" data-vaccept="${esc(f.key)}">Accept&hellip;</button>`}
+    </div></div>`;
+}
+
+function vulnsBusy(){
+  const a = document.activeElement;
+  return ($("#vdlg").classList.contains("show") || $("#ask").classList.contains("show")
+          || (a && $("#vulns").contains(a) && a.tagName === "INPUT"));
+}
+
+function renderVulns(v, force){
+  if(!v || !v.chip) return;
+  VULNS = v;
+  renderChip(v);
+  renderVulnSwitches(v);
+  if(!force && vulnsBusy()) return;
+  const st = v.settings, sys = v.system, when = t => t ? new Date(t).toLocaleString() : "never";
+  $("#vNote").textContent = v.note;
+  $("#vScan").disabled = !st.enabled || v.scanning;
+  $("#vScan").textContent = v.scanning ? "Scanning…" : "Scan now";
+  const meta = [];
+  if(!st.enabled) meta.push(`<span class="vstale">The scan is switched off. Nothing is looked up and nothing is sent.</span>`);
+  else {
+    meta.push(`${v.scanned_at ? '<span class="vran" title="a scan has run"></span>' : ""}<b>Last scan</b> ${esc(when(v.scanned_at))} &middot; <b>last answer from ${esc(v.source.name)}</b> ${esc(when(v.refreshed_at))}`);
+    meta.push(v.query_allowed
+      ? `<b>Sends</b> ${esc(v.source.sends)}, to ${esc(v.source.host)}. Posture: ${esc(v.posture)}.`
+      : `<span class="vstale"><b>Nothing is sent in this posture</b> (${esc(v.query_why)}). The results below are the last stored ones.</span>`);
+    if(v.stale && v.query_allowed) meta.push(`<span class="vstale">${esc(v.stale)}</span>`);
+    if(v.last_error) meta.push(`<span class="vstale">${esc(v.last_error)}</span>`);
+    if(st.scopes_off.length) meta.push(`<span class="vstale"><b>Scopes off</b> (not read, nothing sent): ${esc(st.scopes_off.map(s => v.scope_labels[s]).join("; "))}</span>`);
+    meta.push(`<b>${v.counts.packages}</b> package versions looked at` + (v.counts.not_checked ? `, <span class="vstale">${v.counts.not_checked} not checked yet</span>` : "")
+      + (v.counts.withheld ? `, ${v.counts.withheld} never sent (the name matches a protected keyword)` : ""));
+    if(v.reading) meta.push(`<span class="vstale"><b>Still reading records:</b> ${v.reading.left} left to read from ${esc(v.source.name)} (${v.reading.read} read so far). Until then some findings are missing from the lists below.</span>`);
+    else if(v.counts.unread || v.system.counts.unread) meta.push(`<span class="vstale"><b>${v.counts.unread + v.system.counts.unread} matched records have not been read yet</b>, so their severity is not known. Press Scan now to carry on.</span>`);
+    if(v.own_skipped) meta.push(`${v.own_skipped} Python package${v.own_skipped > 1 ? "s" : ""} in AI-Paladin's environment ${v.own_skipped > 1 ? "were" : "was"} installed by the system's package manager and ${v.own_skipped > 1 ? "are" : "is"} left to the system scan: a distribution fixes flaws without changing the version number.`
+      + (v.system.enabled && v.system.supported ? "" : ` <span class="vstale">The system scan is ${v.system.enabled ? "not available on this distribution" : "off"}, so ${v.own_skipped > 1 ? "they are" : "it is"} not looked up at all.</span>`));
+    meta.push('<span class="vcaveat">No match means no known vulnerability on record, not that a package is safe.</span>');
+  }
+  $("#vMeta").innerHTML = meta.join("<br>");
+
+  const open = v.findings.filter(f => !f.accepted);
+  $("#vProjTag").textContent = st.enabled ? `${v.counts.open} open` + (v.counts.accepted ? `, ${v.counts.accepted} accepted` : "")
+    + (v.counts.unread ? `, ${v.counts.unread} not read yet` : "") : "off";
+  $("#vProj").innerHTML = v.findings.length ? v.findings.map(findingRow).join("")
+    : `<div class="empty">${!st.enabled ? "The scan is off" : !v.scanned_at ? "No scan yet"
+        : v.counts.unread ? "Nothing to show yet: the matched records are still to be read"
+        : "No known vulnerabilities on record for what was looked at"}</div>`;
+
+  const sc = sys.counts;
+  $("#vSysTag").textContent = !sys.enabled ? "off" : !sys.scanned_at ? "not scanned yet"
+    : !sys.supported ? "not scanned on this distribution"
+    : `${sc.open} open` + (sc.no_fix ? `, ${sc.no_fix} with no fix` : "") + (sc.accepted ? `, ${sc.accepted} accepted` : "")
+      + (sc.unread ? `, ${sc.unread} not read yet` : "");
+  const sh = [];
+  if(sys.enabled && sys.scanned_at){
+    sh.push(`<b>${esc(sys.distribution)}</b>` + (sys.ecosystem ? ` (${esc(sys.ecosystem)})` : "")
+      + (sys.supported ? ` &middot; ${sc.installed} installed packages, ${sc.packages} source packages` : ""));
+    if(!sys.supported) sh.push(`<span class="vstale"><b>Not scanned on this distribution:</b> ${esc(sys.why)}. This is not a clean result.</span>`);
+    if(sys.stale) sh.push(`<span class="vstale">${esc(sys.stale)}</span>`);
+    if(sc.not_checked) sh.push(`<span class="vstale">${sc.not_checked} not checked yet</span>`);
+    if(sc.unread) sh.push(`<span class="vstale"><b>${sc.unread} matched records not read yet.</b> Their severity and whether a fix exists are not known. This is not a clean result.</span>`);
+    if(sys.kernel_note) sh.push(`<span class="vstale">${esc(sys.kernel_note)}</span>`);
+    if(sys.settings.fixable_only && sc.no_fix) sh.push(`${sc.no_fix} finding${sc.no_fix > 1 ? "s have" : " has"} no fix published by the distribution: listed below, not counted.`);
+  }
+  $("#vSysHead").innerHTML = sh.join("<br>");
+  const shown = sys.findings.slice(0, 60), total = sys.findings_total || sys.findings.length;
+  $("#vSys").innerHTML = shown.length ? shown.map(findingRow).join("")
+      + (total > shown.length ? `<div class="empty">${total - shown.length} more, lower down the list, are not shown</div>` : "")
+    : `<div class="empty">${!sys.enabled ? "The system scan is off" : !sys.scanned_at ? "No scan yet"
+        : !sys.supported ? "Not scanned on this distribution"
+        : sc.unread ? "Nothing to show yet: the matched records are still to be read"
+        : "No known vulnerabilities on record for what was looked at"}</div>`;
+  $("#vSysLimits").innerHTML = (sys.limits||[]).map(l => `<li>${esc(l)}</li>`).join("");
+  $("#vExplore").disabled = !open.length;
+  $("#vFoot").textContent = "Results: " + v.files.vulns + "   Package log: " + v.files.packages
+    + "   This machine's scan settings: " + v.files.settings;
+
+  document.querySelectorAll("[data-vexplore]").forEach(b => b.onclick = () => exploreFinding([b.dataset.vexplore]));
+  document.querySelectorAll("[data-vharden]").forEach(b => b.onclick = () => hardenFinding(b.dataset.vharden));
+  document.querySelectorAll("[data-vaccept]").forEach(b => b.onclick = () => acceptFinding(b.dataset.vaccept));
+  document.querySelectorAll("[data-vundo]").forEach(b => b.onclick = async () => {
+    const r = await fetch("/api/vulns/accept", {method:"POST", body: JSON.stringify({key: b.dataset.vundo, undo: true})});
+    const d = await r.json(); if(r.ok) renderVulns(d, true); else say("Not changed", d.error);
+  });
+}
+
+function vswitch(id, on, title, desc, disabled, weak){
+  return `<div class="sw"><button class="swb" data-vsw="${id}" role="switch" aria-checked="${!!on}"
+      aria-label="${esc(title)}" ${disabled ? "disabled" : ""}></button>
+    <div><div class="swt">${esc(title)}${weak ? ' <span class="weak">&nbsp;WEAKENED</span>' : ""}</div>
+      <div class="swd">${desc}</div></div></div>`;
+}
+
+function renderVulnSwitches(v){
+  if(settingsBusy()) return;
+  const st = v.settings, sp = st.system, L = v.scope_labels, lock = st.lock;
+  $("#vulnTag").textContent = lock ? "locked in policy.yaml" : "logs and reports; blocks nothing";
+  const html = [vswitch("enabled", st.enabled, "Look up known vulnerabilities (OSV.dev)",
+    `${st.enabled ? "On." : "Off. Nothing is looked up and nothing is sent."} A lookup sends package names, versions and
+     the ecosystem to <code>api.osv.dev</code>, and nothing else. <b>Off-grid sends nothing. Sovereign sends nothing unless
+     <code>api.osv.dev</code> is on <code>internet_access.allow_domains</code>.</b> Right now: ${v.query_allowed
+       ? "queries are allowed in the " + esc(v.posture) + " posture" : esc(v.query_why)}.`, lock)];
+  for(const s of Object.keys(st.scopes)){
+    html.push(vswitch("scope:" + s, st.scopes[s], "Scan " + L[s],
+      st.scopes[s] ? "On." : "Off: not read, and nothing about it is sent.", lock || !st.enabled));
+  }
+  html.push(vswitch("sys:scan", sp.scan, "Scan installed system packages",
+    `${sp.scan ? "On: once a day, and on Scan now." : "Off."} Read-only; never sudo. Switching it off needs a confirmation
+     and is reported at every start.`, sp.lock || !st.enabled, sp.weakened));
+  html.push(vswitch("sys:fixable_only", sp.fixable_only, "Count a system finding only when a fix is published",
+    sp.fixable_only ? "On: findings with no fixed version are listed, not counted." : "Off: every system finding counts.",
+    sp.lock || !st.enabled || !sp.scan));
+  html.push(vswitch("sys:log", sp.log, "Log system-package installs an AI agent asks for",
+    sp.log ? "On: apt, dnf and similar install commands are written to the package log." : "Off.", sp.lock));
+  $("#vulnSwitches").innerHTML = html.join("");
+  document.querySelectorAll("[data-vsw]").forEach(b => b.onclick = () => {
+    const id = b.dataset.vsw, on = b.getAttribute("aria-checked") !== "true";
+    setVuln(id === "enabled" ? {enabled: on}
+      : id.startsWith("scope:") ? {scopes: {[id.slice(6)]: on}}
+      : {system_packages: {[id.slice(4)]: on}});
+  });
+}
+
+async function setVuln(body){
+  let r = await fetch("/api/vulns/settings", {method:"POST", body: JSON.stringify(body)});
+  let d = await r.json();
+  if(r.status === 409 && d.confirm_challenge){
+    if(!(await askConfirm("Switch off the system package scan?", d.error + "\n\nThe change is written to the audit log and reported at every start."))) return;
+    r = await fetch("/api/vulns/settings", {method:"POST",
+      body: JSON.stringify(Object.assign({}, body, {confirm: d.confirm_challenge}))});
+    d = await r.json();
+  }
+  if(!r.ok){ say("Change refused", d.error || "refused"); return; }
+  renderVulns(d, true);
+}
+
+async function pollVulns(once){
+  try{
+    const v = await (await fetch("/api/vulns")).json();
+    renderVulns(v);
+    if(document.querySelector(".app").classList.contains("vul-open")){
+      const p = await (await fetch("/api/packages?limit=60")).json();
+      renderPackageLog(p);
+    }
+  }catch(err){}
+  if(once !== true) setTimeout(pollVulns, VULNS && VULNS.scanning ? 1500 : VULNS && VULNS.reading ? 3000 : 6000);
+}
+
+function renderPackageLog(p){
+  $("#vLogTag").textContent = p.file.exists ? "the " + p.records.length + " most recent lines" : "no file yet";
+  $("#vLogCovers").textContent = p.covers + (p.awaiting_version
+    ? " " + p.awaiting_version + " install(s) are waiting for their version to be read back from disk." : "");
+  $("#vLog").innerHTML = p.records.length ? p.records.map(r => {
+    const check = r.check === "known" ? ` — known ${r.band}${r.score != null ? " " + r.score.toFixed(1) : ""} (${(r.vulns||[]).slice(0,2).join(", ")})`
+                : r.check ? ` — ${r.check}` : "";
+    return `<div><span style="color:var(--dim)">${esc((r.ts||"").slice(0,19).replace("T"," "))}</span>
+      <span class="o-${esc(r.outcome)}">${esc(r.outcome)}</span> ${esc(r.source)} ${esc(r.ecosystem||"")}
+      <b style="color:var(--ink)">${esc(r.name||"")}</b> ${esc(r.version || (r.spec ? r.spec : "no version in the command"))}${
+      r.resolved ? " (read back from disk)" : ""}${esc(check)} <span style="color:var(--dim)">${esc(r.via||"")}</span></div>`;
+  }).join("") : '<div class="empty">Nothing logged yet</div>';
+}
+
+/* A package that just arrived made things worse (or is high or critical).
+   Said where the person is working: a card in the chat, and the chip
+   pulses. The router has already written it to the notifications. */
+function onVulnAlert(e){
+  const el = add("system", `<div class="valert${e.band === "critical" || e.rose ? "" : " warn"}">
+    <b>${esc(e.title)}</b>
+    <div class="rr">${esc(e.body)}</div>
+    <div class="row"><button class="dl" data-go="explore">Explore</button>
+      <button class="dl" data-go="harden">Suggest hardening</button></div></div>`);
+  el.querySelector('[data-go="explore"]').onclick = () => exploreFinding([e.key]);
+  el.querySelector('[data-go="harden"]').onclick = () => hardenFinding(e.key);
+  const chip = $("#cveChip");
+  chip.classList.remove("pulse"); void chip.offsetWidth; chip.classList.add("pulse");
+  setTimeout(() => chip.classList.remove("pulse"), 14000);
+  pollVulns(true);
+}
+
+function vdOpen(title, html){
+  $("#vdTitle").textContent = title;
+  $("#vdBody").innerHTML = html;
+  $("#vdlg").classList.add("show");
+  $("#vdClose").focus();
+}
+function vdClose(){ $("#vdlg").classList.remove("show"); VKEY = ""; if(VULNS) renderVulns(VULNS, true); }
+$("#vdClose").onclick = vdClose;
+document.addEventListener("keydown", e => {
+  if(e.key === "Escape" && $("#vdlg").classList.contains("show") && !$("#ask").classList.contains("show")) vdClose();
+});
+
+/* Explore solutions: the record first, word for word; the model only if asked. */
+async function exploreFinding(keys){
+  const parts = [];
+  for(const key of keys.slice(0, 5)){
+    const r = await fetch("/api/vulns/record?key=" + encodeURIComponent(key));
+    if(!r.ok) continue;
+    const d = await r.json(), f = d.finding, rec = d.record;
+    parts.push(`<div data-vkey="${esc(key)}">
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${bandPill(f)}
+        <b>${esc(f.name)} ${esc(f.version)}</b> <span class="ver" style="font-family:var(--mono);color:var(--muted)">${esc(f.cve)}</span></div>
+      <div class="vsub">${esc(d.severity.source)}${d.severity.vector ? " — " + esc(d.severity.vector) : ""}</div>
+      <div class="lab">${esc(d.label)}</div>
+      <div class="rec">${rec.missing ? "The record could not be read from the database yet. Use the links below."
+        : `<b>${esc(rec.summary || "No summary.")}</b>\n\n${esc(rec.details || "No details in the record.")}\n\nAffected: ${
+            esc((rec.affected||[]).join(" | ") || "not stated for this package")}\nFixed in: ${
+            esc((rec.fixed_versions||[]).join(", ") || "no fixed version named")}`}</div>
+      <div class="lab">Read more</div>
+      <div class="links">${(d.links||[]).map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label)}</a>`).join("")}</div>
+      <div class="lab">${esc(d.model_label)}</div>
+      <div class="rec model" data-out="explain">Not asked. The on-prem model can explain the record in plain language; it runs on this machine and nothing is sent to BIG-AI.</div>
+      <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+        <button class="dl" data-ask="explain">Explain in plain language (on-prem)</button>
+        <button class="dl" data-ask="harden">Suggest hardening</button>
+      </div>
+      <div class="rec model" data-out="harden" style="display:none;margin-top:8px"></div>
+    </div>`);
+  }
+  if(!parts.length){ say("Not found", "That finding is no longer in the list."); return; }
+  vdOpen(keys.length > 1 ? "Explore solutions: the highest open findings" : "Explore solutions",
+         parts.join('<hr style="border:0;border-top:1px solid var(--line);margin:16px 0">'));
+  document.querySelectorAll("#vdBody [data-vkey]").forEach(box => {
+    const key = box.dataset.vkey;
+    box.querySelector('[data-ask="explain"]').onclick = ev => askAdvice("/api/vulns/explain", key, box.querySelector('[data-out="explain"]'), ev.target);
+    box.querySelector('[data-ask="harden"]').onclick = ev => {
+      const out = box.querySelector('[data-out="harden"]'); out.style.display = "";
+      askAdvice("/api/vulns/harden", key, out, ev.target); };
+  });
+}
+
+async function hardenFinding(key){
+  await exploreFinding([key]);
+  const b = document.querySelector('#vdBody [data-ask="harden"]'); if(b) b.click();
+}
+
+async function askAdvice(url, key, out, btn){
+  btn.disabled = true;
+  out.textContent = "Asking…";
+  const r = await fetch(url, {method:"POST", body: JSON.stringify({key})});
+  const d = await r.json();
+  if(!r.ok){ out.textContent = d.error || "refused"; btn.disabled = false; return; }
+  if(d.kind === "system"){
+    out.innerHTML = `<b>${esc(d.label)}</b>\n` + (d.command ? `<div class="cmd" data-cmd>${esc(d.command)}</div>
+      <button class="dl" data-copy style="margin-top:6px">Copy</button>\n` : "")
+      + `<ul class="vlim">${(d.notes||[]).map(n => `<li>${esc(n)}</li>`).join("")}</ul>`;
+    const cp = out.querySelector("[data-copy]");
+    if(cp) cp.onclick = () => { try{ navigator.clipboard.writeText(d.command); cp.textContent = "copied"; }
+                                catch(err){ cp.textContent = "copy failed"; } };
+    btn.disabled = false; return;
+  }
+  out.dataset.raw = ""; out.dataset.tail = d.edits
+    ? "\n\nThe proposed change to " + d.manifest + " is in the chat as a diff. Nothing is written until a person accepts it in the editor."
+    : "";
+  out.textContent = "Waiting for the on-prem model…";
+  ADVICE[d.task_id] = {out, btn};
+}
+
+function onAdvice(e){
+  const a = ADVICE[e.task_id];
+  if(e.kind === "token"){
+    a.out.dataset.raw += e.text;
+    a.out.innerHTML = md(a.out.dataset.raw);
+    return;
+  }
+  /* done */
+  if(e.error) a.out.textContent = "The on-prem model did not answer: " + e.error;
+  else a.out.innerHTML = md(a.out.dataset.raw || "(no answer)") + esc(a.out.dataset.tail || "");
+  a.btn.disabled = false;
+  delete ADVICE[e.task_id];
+}
+
+async function acceptFinding(key){
+  const f = (VULNS.findings.concat(VULNS.system.findings)).find(x => x.key === key);
+  if(!f) return;
+  vdOpen("Accept this finding?", `
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${bandPill(f)}
+      <b>${esc(f.name)} ${esc(f.version)}</b> <span style="font-family:var(--mono);color:var(--muted)">${esc(f.cve)}</span></div>
+    <p style="font-size:12.5px;color:var(--muted);line-height:1.55;margin:12px 0">An accepted finding stops counting on the
+      chip. It stays in the list with your reason, is written to the audit log, and is reported every time the router starts.
+      The vulnerability is still there.</p>
+    <div class="addm" style="grid-template-columns:1fr">
+      <div><label for="vaStatus">Mark it as</label>
+        <select id="vaStatus" style="width:100%;margin-top:3px"><option value="accepted">accepted (we know, and take the risk)</option>
+          <option value="not-applicable">not applicable (the vulnerable part is not used here)</option></select></div>
+      <div><label for="vaReason">Reason (required)</label><input type="text" id="vaReason" maxlength="400"
+        placeholder="why this is acceptable here"></div>
+    </div>
+    <div class="note" id="vaMsg" style="color:var(--crit)"></div>
+    <button class="dl" id="vaGo" style="margin-top:10px">Mark it</button>`);
+  $("#vaGo").onclick = async () => {
+    const r = await fetch("/api/vulns/accept", {method:"POST", body: JSON.stringify({
+      key, status: $("#vaStatus").value, reason: $("#vaReason").value})});
+    const d = await r.json();
+    if(!r.ok){ $("#vaMsg").textContent = d.error || "refused"; return; }
+    VULNS = d; vdClose();
+  };
+  $("#vaReason").focus();
+}
+
+$("#vScan").onclick = async () => {
+  $("#vScan").disabled = true; $("#vScan").textContent = "Scanning…";
+  const r = await fetch("/api/vulns/scan", {method:"POST", body: "{}"});
+  if(r.ok){ renderVulns(await r.json(), true); setTimeout(() => pollVulns(true), 1500); }
+};
+$("#vExplore").onclick = () => {
+  /* the highest open finding, and any others at the same score */
+  const open = VULNS.findings.filter(f => !f.accepted);
+  if(!open.length) return;
+  const top = open[0];
+  exploreFinding(open.filter(f => f.score === top.score && f.band === top.band).map(f => f.key));
+};
+
 $("#input").addEventListener("keydown", e => {
   if(e.key === "Enter" && !e.shiftKey){ e.preventDefault(); send(); }
 });
